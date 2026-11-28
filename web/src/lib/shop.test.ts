@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { collectionComment } from "./collections";
-import { SHOP, aisleAt, aisleSpot, caseHue, entrance, layoutShop, look, nearSlots, pick, shelfLetter, shopSections, step, walkable, type ShopItem, type ShopSection } from "./shop";
+import { SHOP, aisleAt, aisleSpot, caseHue, entrance, findItems, layoutShop, look, nearSlots, pick, shelfLetter, shopSections, slotSpot, step, walkable, type ShopItem, type ShopSection } from "./shop";
 import type { Album, Artist, Playlist } from "./subsonic";
 
 const album = (id: string, name: string, artist: string, year = 2000, extra: Partial<Album> = {}): Album => ({ id, name, artist, year, songCount: 10, coverArt: `al-${id}`, ...extra });
@@ -39,6 +39,40 @@ describe("cosa c'è nel negozio", () => {
     // Per artista e poi per anno della prima uscita; singoli e dischi di cui c'è un brano solo restano fuori.
     expect(sections[3].items.map((i) => i.title)).toEqual(["Let Go", "Revolver", "Abbey Road"]);
     expect(sections[3].items[2]).toMatchObject({ key: "album/2", subtitle: "The Beatles · 1969", letter: "B", cover: "al-2" });
+  });
+
+  it("gli artisti di cui hai solo brani sparsi stanno in fondo, in «Altri artisti»", () => {
+    // Una libreria fatta di raccolte: un artista per ogni brano scaricato, pochi con un album vero.
+    const many: Artist[] = [
+      { id: "a1", name: "Avril Lavigne", albumCount: 2 },
+      { id: "x1", name: "Floor Jansen", albumCount: 1 },
+      { id: "a2", name: "The Beatles", albumCount: 1 },
+      { id: "x2", name: "Zed", albumCount: 1 },
+    ];
+    const discs: Album[] = [
+      album("1", "Let Go", "Avril Lavigne", 2002, { artistId: "a1" }),
+      album("2", "Complicated", "Avril Lavigne", 2001, { artistId: "a1", songCount: 1 }),
+      album("3", "Revolver", "The Beatles", 1966, { artistId: "a2" }),
+      album("4", "Fire", "Floor Jansen", 2022, { artistId: "x1", songCount: 1 }),
+      album("5", "Zed", "Zed", 2020, { artistId: "x2", releaseTypes: ["Single"] }),
+    ];
+    const sections = shopSections({ playlists: [], artists: many, albums: discs });
+    expect(sections.map((s) => [s.title, s.items.map((i) => i.title)])).toEqual([
+      ["Artisti", ["Avril Lavigne", "The Beatles"]],
+      ["Album", ["Let Go", "Revolver"]],
+      ["Altri artisti", ["Floor Jansen", "Zed"]],
+    ]);
+    // Senza foto dell'artista (Navidrome manda una stella) si usa la copertina di un suo disco:
+    // prima un album vero, anche se un singolo è più vecchio.
+    expect(sections[0].items[0]).toMatchObject({ cover: "ar-a1", altCover: "al-1" });
+    expect(sections[2].items[0]).toMatchObject({ kind: "artist", altCover: "al-4" });
+    // Gli «altri artisti» hanno le loro lettere sugli scaffali, come gli artisti.
+    expect(layoutShop(sections).marks.map((m) => m.letter)).toContain("F–Z");
+  });
+
+  it("se nessun artista ha un album vero stanno tutti in «Artisti»", () => {
+    const sections = shopSections({ playlists: [], artists: [{ id: "x1", name: "Floor Jansen" }], albums: [album("4", "Fire", "Floor Jansen", 2022, { artistId: "x1", songCount: 1 })] });
+    expect(sections.map((s) => s.title)).toEqual(["Artisti"]);
   });
 
   it("i reparti vuoti non ci sono", () => {
@@ -206,6 +240,27 @@ describe("prendere un disco", () => {
     expect(pick(layout, { x: layout.aisles[1].x, z: 0.5, yaw: 0.3, pitch: 0 })).toBe(-1);
     // Davanti a uno scaffale di testa, fuori dalle corsie.
     expect(pick(layout, { x: (layout.aisles[0].x + layout.aisles[1].x) / 2, z: 2, yaw: Math.PI / 2, pitch: 0 })).toBe(-1);
+  });
+
+  it("«Cerca nel negozio»: prima i nomi che cominciano così, poi le parole, senza badare ad accenti e maiuscole", () => {
+    const named = ["Sonata Arctica", "Édith Piaf", "The Edge", "Knowledge", "Edguy"].map((n, i): ShopItem => ({ key: `artist/${i}`, kind: "artist", id: `${i}`, title: n, subtitle: "", letter: n[0] }));
+    const shop = layoutShop([{ id: "artists", title: "Artisti", items: named }]);
+    const names = (q: string, max?: number) => findItems(shop, q, max).map((slot) => shop.items[slot].title);
+    expect(names("ed")).toEqual(["Édith Piaf", "Edguy", "The Edge", "Knowledge"]);
+    expect(names("ARCTICA")).toEqual(["Sonata Arctica"]);
+    expect(names("ed", 2)).toEqual(["Édith Piaf", "Edguy"]);
+    expect(names("  ")).toEqual([]);
+    expect(names("zzz")).toEqual([]);
+  });
+
+  it("dalla ricerca si arriva davanti al disco, col mirino su di lui, su qualunque scaffale e ripiano", () => {
+    for (const slot of [0, 3, layout.aisles[1].first, layout.aisles[1].first + SHOP.maxCols * SHOP.rows + 2, layout.slots.length - 1]) {
+      const spot = slotSpot(layout, slot);
+      expect(walkable(layout, spot.x, spot.z)).toBe(true);
+      expect(pick(layout, spot)).toBe(slot);
+    }
+    // Un posto che non c'è: si torna all'ingresso.
+    expect(slotSpot(layout, 99999)).toEqual(entrance(layout));
   });
 
   it("le copertine da caricare sono quelle vicine, dalla più vicina, e mai troppe", () => {

@@ -22,12 +22,14 @@ export interface ShopItem {
   subtitle: string;
   /** L'ID della copertina su Navidrome. */
   cover?: string;
+  /** Per un artista: la copertina di un suo disco, se Navidrome non ha la sua foto (manda una stella bianca). */
+  altCover?: string;
   /** La lettera sotto cui sta sullo scaffale (A–Z, «#» per il resto). */
   letter: string;
 }
 
 export interface ShopSection {
-  id: "collections" | "playlists" | "artists" | "albums";
+  id: "collections" | "playlists" | "artists" | "albums" | "others";
   title: string;
   items: ShopItem[];
 }
@@ -49,8 +51,11 @@ const count = (n: number | undefined) => (n === 1 ? "1 brano" : `${n ?? 0} brani
 
 /**
  * Cosa c'è nel negozio, reparto per reparto: le raccolte (le cartelle), le playlist, gli
- * artisti e gli album veri (i singoli stanno nella pagina dell'artista, come nel resto
- * dell'app). I reparti vuoti non ci sono.
+ * artisti, gli album veri (i singoli stanno nella pagina dell'artista, come nel resto
+ * dell'app) e, in fondo, gli «altri artisti»: quelli di cui hai solo brani sparsi. In una
+ * libreria fatta di raccolte sono la gran parte (un artista per ogni brano scaricato) e in
+ * mezzo agli altri riempivano corsie intere; se nessun artista ha un album vero stanno tutti
+ * in «Artisti». I reparti vuoti non ci sono.
  */
 export function shopSections(lib: { playlists: Playlist[]; artists: Artist[]; albums: Album[] }): ShopSection[] {
   const byName = [...lib.playlists].sort((a, b) => collator.compare(a.name, b.name));
@@ -63,25 +68,30 @@ export function shopSections(lib: { playlists: Playlist[]; artists: Artist[]; al
     cover: p.coverArt,
     letter: shelfLetter(p.name),
   });
+  const byYear = [...lib.albums].sort((a, b) => albumYear(a) - albumYear(b));
   const albums = lib.albums
     .filter(isRealAlbum)
     .sort((a, b) => collator.compare(withoutArticle(a.artist ?? ""), withoutArticle(b.artist ?? "")) || albumYear(a) - albumYear(b) || collator.compare(a.name, b.name));
+  // Per ogni artista la copertina di un suo disco (prima un album vero, il più vecchio), se manca la sua foto.
+  const coverOf = new Map<string, string>();
+  for (const a of [...byYear.filter(isRealAlbum), ...byYear]) if (a.artistId && a.coverArt && !coverOf.has(a.artistId)) coverOf.set(a.artistId, a.coverArt);
+  const withAlbums = new Set(albums.flatMap((a) => (a.artistId ? [a.artistId] : [])));
+  const artistItem = (a: Artist): ShopItem => ({
+    key: `artist/${a.id}`,
+    kind: "artist",
+    id: a.id,
+    title: a.name,
+    subtitle: a.albumCount === 1 ? "Artista · 1 album" : `Artista · ${a.albumCount ?? 0} album`,
+    cover: a.coverArt ?? `ar-${a.id}`,
+    altCover: coverOf.get(a.id),
+    letter: shelfLetter(a.sortName || a.name),
+  });
+  const artists = sortArtists(lib.artists);
+  const main = artists.filter((a) => withAlbums.has(a.id));
   const sections: ShopSection[] = [
     { id: "collections", title: "Raccolte", items: byName.filter((p) => folderOf(p) !== null).map((p) => playlistItem(p, "collection")) },
     { id: "playlists", title: "Playlist", items: byName.filter((p) => folderOf(p) === null).map((p) => playlistItem(p, "playlist")) },
-    {
-      id: "artists",
-      title: "Artisti",
-      items: sortArtists(lib.artists).map((a) => ({
-        key: `artist/${a.id}`,
-        kind: "artist" as const,
-        id: a.id,
-        title: a.name,
-        subtitle: a.albumCount === 1 ? "Artista · 1 album" : `Artista · ${a.albumCount ?? 0} album`,
-        cover: a.coverArt ?? `ar-${a.id}`,
-        letter: shelfLetter(a.sortName || a.name),
-      })),
-    },
+    { id: "artists", title: "Artisti", items: (main.length > 0 ? main : artists).map(artistItem) },
     {
       id: "albums",
       title: "Album",
@@ -95,6 +105,7 @@ export function shopSections(lib: { playlists: Playlist[]; artists: Artist[]; al
         letter: shelfLetter(a.artist ?? a.name),
       })),
     },
+    { id: "others", title: "Altri artisti", items: main.length > 0 ? artists.filter((a) => !withAlbums.has(a.id)).map(artistItem) : [] },
   ];
   return sections.filter((s) => s.items.length > 0);
 }
@@ -214,7 +225,7 @@ export function layoutShop(sections: ShopSection[]): ShopLayout {
       const chunk = section.items.slice(part * capacity, (part + 1) * capacity);
       const index = aisles.length;
       const x = SHOP.shelfDepth + SHOP.aisleWidth / 2 + index * pitch;
-      const lettered = section.id === "artists" || section.id === "albums";
+      const lettered = section.id === "artists" || section.id === "albums" || section.id === "others";
       const range = chunk[0].letter === chunk[chunk.length - 1].letter ? chunk[0].letter : `${chunk[0].letter}–${chunk[chunk.length - 1].letter}`;
       aisles.push({ index, x, section: section.id, label: parts > 1 ? `${section.title} · ${range}` : section.title, first: slots.length, count: chunk.length });
       chunk.forEach((item, k) => {
@@ -309,6 +320,14 @@ export function entrance(layout: ShopLayout): Pose {
   return { x: layout.aisles[0]?.x ?? layout.width / 2, z: 1.2, yaw: 0, pitch: 0 };
 }
 
+/** Davanti a un disco, col mirino su di lui (da «Vai a» e dalla ricerca). */
+export function slotSpot(layout: ShopLayout, slot: number): Pose {
+  const s = layout.slots[slot];
+  if (!s) return entrance(layout);
+  const pitch = Math.atan((s.y - SHOP.eye) / (SHOP.aisleWidth / 2 + SHOP.faceInset));
+  return { x: layout.aisles[s.aisle].x, z: s.z, yaw: (s.side * Math.PI) / 2, pitch };
+}
+
 /**
  * Davanti all'inizio di una corsia, girati verso il suo primo scaffale (il cartello «Vai a»),
  * col mirino già su un disco: quello all'altezza degli occhi della seconda colonna, così lo
@@ -319,8 +338,34 @@ export function aisleSpot(layout: ShopLayout, aisle: number): Pose {
   if (!a) return entrance(layout);
   const col = a.count > SHOP.rows && layout.cols > 1 ? 1 : 0;
   const atEyes = col * SHOP.rows + 1;
-  const slot = layout.slots[a.first + (atEyes < a.count ? atEyes : col * SHOP.rows)];
-  return { x: a.x, z: slot.z, yaw: Math.PI / 2, pitch: Math.atan((slot.y - SHOP.eye) / (SHOP.aisleWidth / 2 + SHOP.faceInset)) };
+  return slotSpot(layout, a.first + (atEyes < a.count ? atEyes : col * SHOP.rows));
+}
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * «Cerca nel negozio»: i dischi il cui nome contiene [query] (maiuscole e accenti non contano),
+ * prima quelli che cominciano così, poi quelli con una parola che comincia così, poi gli altri;
+ * a parità nell'ordine degli scaffali. Restituisce i posti, al massimo [max].
+ */
+export function findItems(layout: ShopLayout, query: string, max = 8): number[] {
+  const q = plain(query.trim());
+  if (!q) return [];
+  const found: { slot: number; rank: number }[] = [];
+  layout.items.forEach((item, slot) => {
+    const title = plain(item.title);
+    const at = title.indexOf(q);
+    if (at < 0) return;
+    found.push({ slot, rank: at === 0 ? 0 : /[\s\-–(]/.test(title[at - 1]) ? 1 : 2 });
+  });
+  return found
+    .sort((a, b) => a.rank - b.rank || a.slot - b.slot)
+    .slice(0, max)
+    .map((f) => f.slot);
 }
 
 /** La corsia in cui ti trovi (o davanti alla quale sei), −1 se sei davanti a uno scaffale. */

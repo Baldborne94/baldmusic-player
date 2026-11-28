@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { ErrorState, Loading } from "../components/States";
 import { albumYear } from "../lib/albums";
@@ -7,7 +7,7 @@ import { useLibrary } from "../lib/library";
 import { player, usePlayerSelect } from "../lib/player";
 import { href, type Route } from "../lib/router";
 import { getClient } from "../lib/session";
-import { aisleAt, aisleSpot, entrance, layoutShop, look, pick, shopSections, step, type Pose, type ShopItem, type ShopLayout } from "../lib/shop";
+import { aisleAt, aisleSpot, entrance, findItems, layoutShop, look, pick, shopSections, slotSpot, step, type Pose, type ShopItem, type ShopLayout } from "../lib/shop";
 import type { Album, Artist, Song, SubsonicClient } from "../lib/subsonic";
 import { current } from "../lib/queue";
 import { useTheme } from "../lib/theme";
@@ -97,6 +97,10 @@ function Store({ layout }: { layout: ShopLayout }) {
   const [locked, setLocked] = useState(false);
   const [entered, setEntered] = useState(false);
   const [noWebGl, setNoWebGl] = useState(false);
+  // «Cerca nel negozio»: scrivi un nome e ti ritrovi davanti a quel disco.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const found = useMemo(() => findItems(layout, query), [layout, query]);
 
   const playingThis = usePlayerSelect((s) => !!held && s.playing && s.from?.id === held.item.key);
   const currentId = usePlayerSelect((s) => (held && s.from?.id === held.item.key ? (current(s.queue)?.id ?? null) : null));
@@ -217,6 +221,11 @@ function Store({ layout }: { layout: ShopLayout }) {
         take(hoverRef.current);
       } else if (e.code === "Escape") {
         putBack();
+      } else if (e.key === "/") {
+        // Come nel resto del sito: «/» porta alla ricerca (qui quella del negozio), liberando il mouse.
+        e.preventDefault();
+        if (document.pointerLockElement) document.exitPointerLock();
+        searchRef.current?.focus();
       } else if (e.code === "Space" && t.tagName !== "BUTTON") {
         e.preventDefault();
         player.toggle();
@@ -283,6 +292,14 @@ function Store({ layout }: { layout: ShopLayout }) {
     canvasRef.current?.focus();
   };
 
+  const goToSlot = (slot: number) => {
+    if (inspecting.current) putBack();
+    pose.current = slotSpot(layout, slot);
+    setQuery("");
+    setEntered(true);
+    searchRef.current?.blur();
+  };
+
   const looking = hover >= 0 ? layout.items[layout.slots[hover].item] : null;
 
   return (
@@ -292,6 +309,37 @@ function Store({ layout }: { layout: ShopLayout }) {
 
       <div className="shop__top">
         <a className="shop__exit" href="#/"><Icon name="close" size={18} /> Esci dal negozio</a>
+        <div className="shop__search">
+          <Icon name="search" size={16} />
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            placeholder="Cerca nel negozio"
+            aria-label="Cerca nel negozio"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && found.length > 0) goToSlot(found[0]);
+              else if (e.key === "Escape") {
+                setQuery("");
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {query.trim() !== "" && (
+            <ul className="shop__found">
+              {found.length === 0 && <li className="muted">Nel negozio non c'è</li>}
+              {found.map((slot) => (
+                <li key={slot}>
+                  <button onClick={() => goToSlot(slot)}>
+                    <strong>{layout.items[slot].title}</strong>
+                    <span>{layout.items[slot].subtitle} · {layout.aisles[layout.slots[slot].aisle].label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <nav className="shop__aisles" aria-label="Corsie">
           {layout.aisles.map((a) => (
             <button key={a.index} className={`shop__aisle ${a.index === aisle ? "is-active" : ""}`} onClick={() => goTo(a.index)}>
@@ -317,7 +365,7 @@ function Store({ layout }: { layout: ShopLayout }) {
           <p>Guarda un disco e clicca (o premi <kbd>E</kbd>) per prenderlo; <kbd>Esc</kbd> libera il mouse.</p>
         </div>
       )}
-      {!held && entered && !locked && <div className="shop__hint">Clicca per guardarti intorno col mouse · le corsie in alto ti portano agli scaffali</div>}
+      {!held && entered && !locked && <div className="shop__hint">Clicca per guardarti intorno col mouse · cerca un disco o scegli una corsia in alto</div>}
 
       {held && (
         <aside className="shop__panel" aria-label={held.item.title}>
