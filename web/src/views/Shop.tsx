@@ -20,6 +20,8 @@ import { ShopScene } from "../shop/scene";
 
 const MOUSE = 0.0022;
 const TURN = 1.9;
+/** Un movimento del mouse più grande di così, in un colpo solo e senza cattura, è un salto del puntatore: non si guarda. */
+const JUMP = 300;
 /** Quanti dischi di un artista si aprono al massimo per elencarne i brani. */
 const ARTIST_ALBUMS = 40;
 
@@ -90,6 +92,8 @@ function Store({ layout }: { layout: ShopLayout }) {
   // Il clic sul CD suona il disco, o lo ferma se sta già suonando (aggiornato a ogni disegno, più sotto).
   const playRef = useRef(() => {});
   const lockRef = useRef(() => {});
+  /** La cattura del mouse è stata chiesta e il browser non ha ancora risposto. */
+  const requesting = useRef(false);
 
   const [hover, setHover] = useState(-1);
   const [aisle, setAisle] = useState(0);
@@ -246,6 +250,9 @@ function Store({ layout }: { layout: ShopLayout }) {
 
   /** Cattura il mouse sul negozio (serve un clic o un tasto appena premuto: il browser lo chiede). */
   const lockMouse = useCallback(() => {
+    // Finché il browser non risponde, i movimenti del mouse non contano ([requesting]).
+    requesting.current = true;
+    window.setTimeout(() => (requesting.current = false), 600);
     try {
       void Promise.resolve(canvasRef.current?.requestPointerLock()).catch(() => {});
     } catch {
@@ -257,9 +264,18 @@ function Store({ layout }: { layout: ShopLayout }) {
   // catturato (un clic, o dopo aver scelto una corsia) non ha limiti; senza, finché sta sul negozio.
   useEffect(() => {
     const canvas = canvasRef.current!;
+    let captured = document.pointerLockElement === canvas;
     const move = (e: MouseEvent) => {
-      if (inspecting.current) return;
-      if (document.pointerLockElement !== canvas && e.target !== canvas) return;
+      // Quando il mouse viene catturato (o liberato) il browser manda un movimento finto, grande
+      // quanto il salto del puntatore, a volte prima ancora di dire che la cattura è riuscita:
+      // quello non conta, altrimenti la visuale scatta via dal disco che stavi guardando.
+      const now = document.pointerLockElement === canvas;
+      if (now !== captured) {
+        captured = now;
+        return;
+      }
+      if (requesting.current || inspecting.current) return;
+      if (!captured && (e.target !== canvas || Math.abs(e.movementX) + Math.abs(e.movementY) > JUMP)) return;
       pose.current = look(pose.current, -e.movementX * MOUSE, -e.movementY * MOUSE);
     };
     const click = (e: MouseEvent) => {
@@ -276,14 +292,19 @@ function Store({ layout }: { layout: ShopLayout }) {
       if (document.pointerLockElement === canvas) take(hoverRef.current);
       else lockMouse();
     };
-    const lock = () => setLocked(document.pointerLockElement === canvas);
+    const lock = () => {
+      requesting.current = false;
+      setLocked(document.pointerLockElement === canvas);
+    };
     canvas.addEventListener("click", click);
     document.addEventListener("mousemove", move);
     document.addEventListener("pointerlockchange", lock);
+    document.addEventListener("pointerlockerror", lock);
     return () => {
       canvas.removeEventListener("click", click);
       document.removeEventListener("mousemove", move);
       document.removeEventListener("pointerlockchange", lock);
+      document.removeEventListener("pointerlockerror", lock);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     };
   }, [take, putBack, lockMouse]);
