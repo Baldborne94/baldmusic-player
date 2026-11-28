@@ -33,7 +33,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { SHOP, caseHue, nearSlots, type Pose, type ShopLayout } from "../lib/shop";
+import { SHOP, caseHue, nearSlots, type Pose, type ShopItem, type ShopLayout } from "../lib/shop";
 
 /** I colori del negozio: scuro come il sito, o pop (crema, giallo, contorni neri). */
 interface Palette {
@@ -48,6 +48,9 @@ interface Palette {
   signBack: string;
   signText: string;
   signBorder: string;
+  labelBack: string;
+  labelText: string;
+  labelBorder: string;
   caseSaturation: number;
   caseLightness: number;
   plastic: number;
@@ -68,6 +71,9 @@ const DARK: Palette = {
   signBack: "#16161d",
   signText: "#ff7a59",
   signBorder: "#ff7a59",
+  labelBack: "#f3ead8",
+  labelText: "#16161d",
+  labelBorder: "#3b2a1d",
   caseSaturation: 0.42,
   caseLightness: 0.36,
   plastic: 0x15151a,
@@ -87,6 +93,9 @@ const POP: Palette = {
   signBack: "#ffd23f",
   signText: "#111111",
   signBorder: "#111111",
+  labelBack: "#ffffff",
+  labelText: "#111111",
+  labelBorder: "#111111",
   caseSaturation: 0.7,
   caseLightness: 0.55,
   plastic: 0x222222,
@@ -102,6 +111,45 @@ const COVERS_MAX = 240;
 const COVERS_NEAR = 9;
 const COVERS_KEEP = 13;
 const COVERS_LOADING = 6;
+const LABELS_PER_REFRESH = 48;
+const KIND_LABEL = { album: "ALBUM", artist: "ARTISTA", collection: "RACCOLTA", playlist: "PLAYLIST" } as const;
+
+/**
+ * L'immagine che Navidrome manda per un artista di cui non ha la foto: una stella bianca su
+ * grigio chiaro. Si riconosce perché è tutta chiara e senza colore.
+ */
+function isPlaceholder(img: HTMLImageElement): boolean {
+  try {
+    const c = document.createElement("canvas");
+    c.width = c.height = 8;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0, 8, 8);
+    const px = g.getImageData(0, 0, 8, 8).data;
+    for (let i = 0; i < px.length; i += 4) {
+      const max = Math.max(px[i], px[i + 1], px[i + 2]);
+      const min = Math.min(px[i], px[i + 1], px[i + 2]);
+      if (min < 185 || max - min > 18) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Spezza [text] in righe larghe al massimo [width], parola per parola. */
+function wrap(g: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && g.measureText(next).width > width) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
 /** Quanto si apre la custodia in mano (radianti) e quanto ci mette a venire e ad aprirsi (secondi). */
 const LID_OPEN = -2.95;
 const TAKE_S = 0.45;
@@ -129,8 +177,10 @@ export class ShopScene {
 
   /** Le copertine sugli scaffali, per posto. */
   private readonly covers = new Map<number, Mesh>();
+  /** Le etichette coi nomi sul bordo dei ripiani, per posto. */
+  private readonly labels = new Map<number, Mesh>();
+  private readonly labelGeometry = new PlaneGeometry(SHOP.colPitch - 0.03, 0.075);
   private readonly loading = new Set<number>();
-  private readonly failed = new Set<number>();
   private queue: number[] = [];
   private sinceRefresh = 1;
 
@@ -442,33 +492,78 @@ export class ShopScene {
     return t;
   }
 
-  // --- Copertine ----------------------------------------------------------
+  // --- Copertine ed etichette ---------------------------------------------
 
-  /** Carica le copertine dei posti vicini e lascia andare quelle lontane. */
+  /** Carica copertine ed etichette dei posti vicini e lascia andare quelle lontane. */
   private refreshCovers(x: number, z: number) {
     const near = nearSlots(this.layout, x, z, COVERS_NEAR, COVERS_MAX);
-    for (const [slot, mesh] of this.covers) {
+    const far = (slot: number) => {
       const s = this.layout.slots[slot];
-      if (Math.hypot(s.x - x, s.z - z) > COVERS_KEEP) {
-        this.scene.remove(mesh);
-        const material = mesh.material as MeshBasicMaterial;
-        material.map?.dispose();
-        material.dispose();
-        this.covers.delete(slot);
-      }
+      return Math.hypot(s.x - x, s.z - z) > COVERS_KEEP;
+    };
+    for (const [slot, mesh] of this.covers) if (far(slot)) this.drop(this.covers, slot, mesh);
+    for (const [slot, mesh] of this.labels) if (far(slot)) this.drop(this.labels, slot, mesh);
+    // Le etichette si disegnano qui (niente rete): poche per volta, per non fermare il passo.
+    let made = 0;
+    for (const slot of near) {
+      if (made >= LABELS_PER_REFRESH) break;
+      if (this.labels.has(slot)) continue;
+      this.addLabel(slot);
+      made++;
     }
-    this.queue = near.filter((slot) => !this.covers.has(slot) && !this.loading.has(slot) && !this.failed.has(slot) && this.layout.items[this.layout.slots[slot].item].cover);
+    this.queue = near.filter((slot) => !this.covers.has(slot) && !this.loading.has(slot));
     this.pump();
+  }
+
+  private drop(from: Map<number, Mesh>, slot: number, mesh: Mesh) {
+    this.scene.remove(mesh);
+    const material = mesh.material as MeshBasicMaterial;
+    material.map?.dispose();
+    material.dispose();
+    from.delete(slot);
+  }
+
+  /** L'etichetta col nome sul bordo del ripiano, sotto la custodia: come nei negozi. */
+  private addLabel(slot: number) {
+    const s = this.layout.slots[slot];
+    const mesh = new Mesh(this.labelGeometry, new MeshBasicMaterial({ map: this.labelTexture(this.layout.items[s.item].title) }));
+    mesh.position.set(s.x - s.side * (SHOP.faceInset + 0.006), s.y - SHOP.caseSize / 2 - 0.055, s.z);
+    mesh.rotation.y = -s.side * (Math.PI / 2);
+    this.labels.set(slot, mesh);
+    this.scene.add(mesh);
+  }
+
+  private labelTexture(text: string): CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 64;
+    const g = c.getContext("2d")!;
+    g.fillStyle = this.palette.labelBack;
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = this.palette.labelBorder;
+    g.lineWidth = 4;
+    g.strokeRect(2, 2, c.width - 4, c.height - 4);
+    g.fillStyle = this.palette.labelText;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    // Prima più piccolo, poi tagliato coi puntini: un nome lungo deve restare leggibile.
+    let px = 32;
+    do g.font = `700 ${px}px "Inter", system-ui, sans-serif`;
+    while (g.measureText(text).width > c.width - 20 && (px -= 2) >= 22);
+    let shown = text;
+    while (shown.length > 1 && g.measureText(shown === text ? shown : `${shown}…`).width > c.width - 20) shown = shown.slice(0, -1).trimEnd();
+    g.fillText(shown === text ? shown : `${shown}…`, c.width / 2, c.height / 2 + 2);
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
   }
 
   private pump() {
     while (this.loading.size < COVERS_LOADING && this.queue.length > 0) {
       const slot = this.queue.shift()!;
-      const item = this.layout.items[this.layout.slots[slot].item];
-      const url = item.cover && this.coverUrl(item.cover, 256);
-      if (!url) continue;
       this.loading.add(slot);
-      this.loadTexture(url)
+      this.faceTexture(this.layout.items[this.layout.slots[slot].item], 256)
         .then((texture) => {
           if (this.disposed) return texture.dispose();
           const mesh = new Mesh(this.coverGeometry, new MeshBasicMaterial({ map: texture }));
@@ -477,7 +572,6 @@ export class ShopScene {
           this.covers.set(slot, mesh);
           this.scene.add(mesh);
         })
-        .catch(() => this.failed.add(slot))
         .finally(() => {
           this.loading.delete(slot);
           if (!this.disposed) this.pump();
@@ -485,17 +579,69 @@ export class ShopScene {
     }
   }
 
-  private loadTexture(url: string): Promise<Texture> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
+  /**
+   * La faccia di un disco: la sua copertina; per un artista senza foto (Navidrome manda una
+   * stella bianca su grigio) la copertina di un suo disco; se non c'è niente, un cartoncino col
+   * nome. Non fallisce mai: ogni custodia vicina ha qualcosa da mostrare.
+   */
+  private async faceTexture(item: ShopItem, size: number): Promise<Texture> {
+    for (const id of [item.cover, item.altCover]) {
+      const url = id && this.coverUrl(id, size);
+      if (!url) continue;
+      try {
+        const img = await this.loadImage(url);
+        if (item.kind === "artist" && id === item.cover && isPlaceholder(img)) continue;
         const t = new Texture(img);
         t.colorSpace = SRGBColorSpace;
         t.anisotropy = 4;
         t.needsUpdate = true;
-        resolve(t);
-      };
+        return t;
+      } catch {
+        // Si prova la prossima, o il cartoncino.
+      }
+    }
+    return this.nameCard(item);
+  }
+
+  /** Un cartoncino col nome, del colore della custodia: per chi non ha né foto né copertina. */
+  private nameCard(item: ShopItem): CanvasTexture {
+    const size = 256;
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const g = c.getContext("2d")!;
+    const hue = caseHue(item.key);
+    const fill = g.createLinearGradient(0, 0, size, size);
+    fill.addColorStop(0, `hsl(${hue} 55% 42%)`);
+    fill.addColorStop(1, `hsl(${(hue + 40) % 360} 60% 24%)`);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, size, size);
+    g.fillStyle = "rgba(255,255,255,0.75)";
+    g.font = '700 15px "Inter", system-ui, sans-serif';
+    g.textBaseline = "top";
+    g.fillText(KIND_LABEL[item.kind], 18, 18);
+    // Il nome su tre righe al massimo, grande quanto ci sta.
+    g.fillStyle = "#fff";
+    g.textBaseline = "alphabetic";
+    let px = 44;
+    let lines: string[] = [];
+    for (; px >= 20; px -= 4) {
+      g.font = `800 ${px}px "Archivo Black", "Inter", system-ui, sans-serif`;
+      lines = wrap(g, item.title, size - 36);
+      if (lines.length <= 3) break;
+    }
+    lines = lines.slice(0, 3);
+    lines.forEach((line, i) => g.fillText(line, 18, size - 22 - (lines.length - 1 - i) * px * 1.12));
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }
+
+  private loadImage(url: string): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
       img.onerror = () => reject(new Error("copertina non caricata"));
       img.src = url;
     });
@@ -547,21 +693,16 @@ export class ShopScene {
     inner.map = front.map;
     inner.color.set(front.map ? 0xffffff : flat.multiplyScalar(0.6).getHex());
     front.needsUpdate = inner.needsUpdate = true;
-    // La copertina più grande, per vederla bene da vicino.
-    const url = item.cover && this.coverUrl(item.cover, 600);
-    if (url) {
-      this.loadTexture(url)
-        .then((texture) => {
-          if (this.disposed || this.heldSlot !== slot) return texture.dispose();
-          this.heldTexture?.dispose();
-          this.heldTexture = texture;
-          front.map = inner.map = texture;
-          front.color.set(0xffffff);
-          inner.color.set(0xffffff);
-          front.needsUpdate = inner.needsUpdate = true;
-        })
-        .catch(() => {});
-    }
+    // La copertina più grande, per vederla bene da vicino (stessa regola degli scaffali).
+    this.faceTexture(item, 600).then((texture) => {
+      if (this.disposed || this.heldSlot !== slot) return texture.dispose();
+      this.heldTexture?.dispose();
+      this.heldTexture = texture;
+      front.map = inner.map = texture;
+      front.color.set(0xffffff);
+      inner.color.set(0xffffff);
+      front.needsUpdate = inner.needsUpdate = true;
+    });
     this.held.visible = true;
     this.frame.visible = false;
   }
@@ -646,6 +787,13 @@ export class ShopScene {
       material.dispose();
     }
     this.covers.clear();
+    for (const mesh of this.labels.values()) {
+      const material = mesh.material as MeshBasicMaterial;
+      material.map?.dispose();
+      material.dispose();
+    }
+    this.labels.clear();
+    this.labelGeometry.dispose();
     this.heldTexture?.dispose();
     this.caseGeometry.dispose();
     this.coverGeometry.dispose();

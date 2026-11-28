@@ -5,9 +5,17 @@ import { expect, test } from "./fixtures";
 // Il Negozio in 3D: si prova quello che fa (corsie, disco sotto il mirino, prenderlo, suonarlo),
 // con la tastiera; il disegno lo fa WebGL e qui si controlla solo che parta senza errori.
 
-/** Otto album di quattro artisti, due brani l'uno, in due cartelle (due raccolte). */
+/**
+ * Otto album di quattro artisti, due brani l'uno, in due cartelle (due raccolte), più un brano
+ * sparso di un artista di cui non c'è nessun album (come quelli scaricati in una raccolta).
+ */
 function library(): Song[] {
   const artists = ["Avril", "Blur", "Coldplay", "Daft Punk"];
+  const loose = fileSong("z1", "Pop", "Zombie", { artist: "Zed", artistId: "arz", album: "Zombie", albumId: "alz", year: 2020, track: 1, coverArt: "alz" });
+  return [...albums(artists), loose];
+}
+
+function albums(artists: string[]): Song[] {
   return artists.flatMap((artist, a) =>
     [1, 2].flatMap((n) =>
       [1, 2].map((t) =>
@@ -50,8 +58,9 @@ test.describe("Negozio", () => {
     await page.locator(".side__link", { hasText: "Negozio" }).click();
     await expect(page.locator(".shop__canvas")).toBeVisible();
     await expect(page.locator(".shop__intro")).toContainText("Il negozio");
-    // Le raccolte nate dalle cartelle, gli artisti e gli album; nessuna playlist, quindi niente corsia.
-    await expect(page.locator(".shop__aisle")).toHaveText(["Raccolte", "Artisti", "Album"]);
+    // Le raccolte nate dalle cartelle, gli artisti con un album, gli album e, in fondo, chi ha solo
+    // brani sparsi; nessuna playlist, quindi niente corsia.
+    await expect(page.locator(".shop__aisle")).toHaveText(["Raccolte", "Artisti", "Album", "Altri artisti"]);
     // Il 3D è partito: la tela ha una grandezza e WebGL non ha dato errori (li conta la prova).
     const box = await page.locator(".shop__canvas").boundingBox();
     expect(box!.width).toBeGreaterThan(800);
@@ -84,6 +93,40 @@ test.describe("Negozio", () => {
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
     await expect(label).toContainText("Coldplay vol. 2");
+  });
+
+  test("«Cerca nel negozio» porta davanti al disco, anche tra gli altri artisti", async ({ page, navidrome, login }) => {
+    await navidrome({ songs: library() });
+    await login("#/shop");
+    const search = page.getByLabel("Cerca nel negozio");
+    await expect(page.locator(".shop__canvas")).toBeVisible();
+    // «/» porta alla ricerca del negozio, come nel resto del sito.
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused();
+    await search.fill("zed");
+    // Scrivendo non si cammina (la D di «zed» non è un passo di lato).
+    const found = page.locator(".shop__found button");
+    await expect(found).toHaveCount(1);
+    await expect(found).toContainText("Zed");
+    await expect(found).toContainText("Altri artisti");
+    await search.press("Enter");
+    await expect(page.locator(".shop__label")).toContainText("Zed");
+    await expect(page.locator(".shop__aisle.is-active")).toHaveText("Altri artisti");
+    await expect(search).toHaveValue("");
+    // Si prende: un artista coi suoi brani.
+    await page.keyboard.press("e");
+    await expect(page.locator(".shop__panel .shop__kind")).toHaveText("Artista");
+    await expect(page.locator(".shop__tracks li")).toHaveText([/Zombie/]);
+    await page.keyboard.press("Escape");
+
+    // Un disco in un'altra corsia, scelto col clic; e un nome che non c'è.
+    await search.fill("vol. 1");
+    await expect(found).toHaveCount(4);
+    await found.nth(1).click();
+    await expect(page.locator(".shop__label")).toContainText("Blur vol. 1");
+    await expect(page.locator(".shop__aisle.is-active")).toHaveText("Album");
+    await search.fill("qwerty");
+    await expect(page.locator(".shop__found")).toContainText("Nel negozio non c'è");
   });
 
   test("una raccolta dallo scaffale; camminando si cambia disco, e S e le frecce non toccano il lettore", async ({ page, navidrome, login }) => {
