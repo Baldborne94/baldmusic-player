@@ -346,14 +346,17 @@ export class ShopScene {
         }
       }
     }
-    // I cartellini delle lettere sopra la colonna dove cominciano.
+    // I cartellini sopra la colonna dove comincia una lettera (quadrati) o un gruppo di raccolte
+    // («Metal», «Colonne sonore»: targhette larghe quanto la colonna).
     const small = this.keep(new PlaneGeometry(0.2, 0.2));
-    const byLetter = new Map<string, MeshBasicMaterial>();
+    const wide = this.keep(new PlaneGeometry(SHOP.colPitch - 0.02, 0.15));
+    const byText = new Map<string, MeshBasicMaterial>();
     const y = SHOP.firstRowY + (SHOP.rows - 1) * SHOP.rowPitch + SHOP.caseSize / 2 + 0.26;
     for (const mark of marks) {
-      let material = byLetter.get(mark.letter);
-      if (!material) byLetter.set(mark.letter, (material = this.keep(new MeshBasicMaterial({ map: this.signTexture(mark.letter, 128, 128, 88) }))));
-      const m = new Mesh(small, material);
+      const plate = mark.letter.length > 3;
+      let material = byText.get(mark.letter);
+      if (!material) byText.set(mark.letter, (material = this.keep(new MeshBasicMaterial({ map: plate ? this.signTexture(mark.letter, 380, 150, 64) : this.signTexture(mark.letter, 128, 128, 88) }))));
+      const m = new Mesh(plate ? wide : small, material);
       m.position.set(mark.x - mark.side * 0.1, y, mark.z);
       m.rotation.y = -mark.side * (Math.PI / 2);
       this.scene.add(m);

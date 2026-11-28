@@ -20,6 +20,8 @@ import { ShopScene } from "../shop/scene";
 
 const MOUSE = 0.0022;
 const TURN = 1.9;
+/** Un movimento del mouse più grande di così, in un colpo solo e senza cattura, è un salto del puntatore: non si guarda. */
+const JUMP = 300;
 /** Quanti dischi di un artista si aprono al massimo per elencarne i brani. */
 const ARTIST_ALBUMS = 40;
 
@@ -89,6 +91,9 @@ function Store({ layout }: { layout: ShopLayout }) {
   const request = useRef(0);
   // Il clic sul CD suona il disco, o lo ferma se sta già suonando (aggiornato a ogni disegno, più sotto).
   const playRef = useRef(() => {});
+  const lockRef = useRef(() => {});
+  /** La cattura del mouse è stata chiesta e il browser non ha ancora risposto. */
+  const requesting = useRef(false);
 
   const [hover, setHover] = useState(-1);
   const [aisle, setAisle] = useState(0);
@@ -193,7 +198,7 @@ function Store({ layout }: { layout: ShopLayout }) {
     setHeld(null);
     sceneRef.current?.release();
     // Si torna a guardarsi intorno col mouse, se il browser lo lascia fare senza un altro clic.
-    if (lockAgain) void Promise.resolve(canvasRef.current?.requestPointerLock()).catch(() => {});
+    if (lockAgain) lockRef.current();
   }, []);
 
   const play = useCallback(
@@ -243,18 +248,36 @@ function Store({ layout }: { layout: ShopLayout }) {
     };
   }, [take, putBack]);
 
-  // Mouse: col puntatore catturato ci si guarda intorno; senza, trascinando.
+  /** Cattura il mouse sul negozio (serve un clic o un tasto appena premuto: il browser lo chiede). */
+  const lockMouse = useCallback(() => {
+    // Finché il browser non risponde, i movimenti del mouse non contano ([requesting]).
+    requesting.current = true;
+    window.setTimeout(() => (requesting.current = false), 600);
+    try {
+      void Promise.resolve(canvasRef.current?.requestPointerLock()).catch(() => {});
+    } catch {
+      // Niente cattura: la visuale segue comunque il mouse finché resta sopra il negozio.
+    }
+  }, []);
+
+  // Mouse: la visuale lo segue sempre, senza tenere premuto (richiesta dell'utente). Col puntatore
+  // catturato (un clic, o dopo aver scelto una corsia) non ha limiti; senza, finché sta sul negozio.
   useEffect(() => {
     const canvas = canvasRef.current!;
-    let dragged = 0;
+    let captured = document.pointerLockElement === canvas;
     const move = (e: MouseEvent) => {
-      if (inspecting.current) return;
-      const captured = document.pointerLockElement === canvas;
-      if (!captured && !(e.buttons & 1)) return;
-      if (!captured) dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
+      // Quando il mouse viene catturato (o liberato) il browser manda un movimento finto, grande
+      // quanto il salto del puntatore, a volte prima ancora di dire che la cattura è riuscita:
+      // quello non conta, altrimenti la visuale scatta via dal disco che stavi guardando.
+      const now = document.pointerLockElement === canvas;
+      if (now !== captured) {
+        captured = now;
+        return;
+      }
+      if (requesting.current || inspecting.current) return;
+      if (!captured && (e.target !== canvas || Math.abs(e.movementX) + Math.abs(e.movementY) > JUMP)) return;
       pose.current = look(pose.current, -e.movementX * MOUSE, -e.movementY * MOUSE);
     };
-    const press = () => (dragged = 0);
     const click = (e: MouseEvent) => {
       const scene = sceneRef.current;
       if (!scene) return;
@@ -267,22 +290,26 @@ function Store({ layout }: { layout: ShopLayout }) {
       }
       setEntered(true);
       if (document.pointerLockElement === canvas) take(hoverRef.current);
-      else if (dragged < 6) void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+      else lockMouse();
     };
-    const lock = () => setLocked(document.pointerLockElement === canvas);
-    canvas.addEventListener("mousedown", press);
+    const lock = () => {
+      requesting.current = false;
+      setLocked(document.pointerLockElement === canvas);
+    };
     canvas.addEventListener("click", click);
     document.addEventListener("mousemove", move);
     document.addEventListener("pointerlockchange", lock);
+    document.addEventListener("pointerlockerror", lock);
     return () => {
-      canvas.removeEventListener("mousedown", press);
       canvas.removeEventListener("click", click);
       document.removeEventListener("mousemove", move);
       document.removeEventListener("pointerlockchange", lock);
+      document.removeEventListener("pointerlockerror", lock);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     };
-  }, [take, putBack]);
+  }, [take, putBack, lockMouse]);
 
+  lockRef.current = lockMouse;
   playRef.current = () => (playingThis ? player.pause() : currentId ? player.resume() : play());
 
   const goTo = (index: number) => {
@@ -290,6 +317,8 @@ function Store({ layout }: { layout: ShopLayout }) {
     pose.current = aisleSpot(layout, index);
     setEntered(true);
     canvasRef.current?.focus();
+    // Arrivati allo scaffale il mouse è già quello del negozio: niente altro clic.
+    lockMouse();
   };
 
   const goToSlot = (slot: number) => {
@@ -298,6 +327,7 @@ function Store({ layout }: { layout: ShopLayout }) {
     setQuery("");
     setEntered(true);
     searchRef.current?.blur();
+    lockMouse();
   };
 
   const looking = hover >= 0 ? layout.items[layout.slots[hover].item] : null;
@@ -361,11 +391,12 @@ function Store({ layout }: { layout: ShopLayout }) {
       {!held && !entered && (
         <div className="shop__intro">
           <h1>Il negozio</h1>
-          <p>Clicca per guardarti intorno col mouse. Cammina con <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> o con le frecce, <kbd>Maiusc</kbd> per correre.</p>
+          <p>Muovi il mouse per guardarti intorno (un clic lo tiene sul negozio). Cammina con <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> o con le frecce, <kbd>Maiusc</kbd> per correre.</p>
           <p>Guarda un disco e clicca (o premi <kbd>E</kbd>) per prenderlo; <kbd>Esc</kbd> libera il mouse.</p>
         </div>
       )}
-      {!held && entered && !locked && <div className="shop__hint">Clicca per guardarti intorno col mouse · cerca un disco o scegli una corsia in alto</div>}
+      {!held && entered && !locked && <div className="shop__hint">Muovi il mouse per guardarti intorno · un clic lo tiene sul negozio, Esc lo libera</div>}
+      {!held && entered && locked && <div className="shop__hint">Esc libera il mouse per la ricerca e le corsie in alto</div>}
 
       {held && (
         <aside className="shop__panel" aria-label={held.item.title}>

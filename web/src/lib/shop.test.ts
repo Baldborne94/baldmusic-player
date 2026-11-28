@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { collectionComment } from "./collections";
-import { SHOP, aisleAt, aisleSpot, caseHue, entrance, findItems, layoutShop, look, nearSlots, pick, shelfLetter, shopSections, slotSpot, step, walkable, type ShopItem, type ShopSection } from "./shop";
+import { OTHER_COLLECTIONS, SHOP, aisleAt, aisleSpot, caseHue, entrance, findItems, folderGroup, groupCollections, layoutShop, look, nearSlots, pick, shelfLetter, shopSections, slotSpot, step, walkable, type ShopItem, type ShopSection } from "./shop";
 import type { Album, Artist, Playlist } from "./subsonic";
 
 const album = (id: string, name: string, artist: string, year = 2000, extra: Partial<Album> = {}): Album => ({ id, name, artist, year, songCount: 10, coverArt: `al-${id}`, ...extra });
@@ -8,7 +8,8 @@ const album = (id: string, name: string, artist: string, year = 2000, extra: Par
 function items(n: number, prefix = "x"): ShopItem[] {
   return Array.from({ length: n }, (_, i) => ({ key: `album/${prefix}${i}`, kind: "album" as const, id: `${prefix}${i}`, title: `Disco ${i}`, subtitle: "", letter: String.fromCharCode(65 + (Math.floor((i * 26) / n) % 26)) }));
 }
-const section = (id: ShopSection["id"], n: number): ShopSection => ({ id, title: id, items: items(n, id) });
+// Le raccolte di prova sono sciolte (nessun gruppo nel nome), come cartelle senza «Genere - ».
+const section = (id: ShopSection["id"], n: number): ShopSection => ({ id, title: id, items: id === "collections" ? items(n, id).map((i) => ({ ...i, letter: OTHER_COLLECTIONS })) : items(n, id) });
 
 describe("cosa c'è nel negozio", () => {
   const playlists: Playlist[] = [
@@ -39,6 +40,44 @@ describe("cosa c'è nel negozio", () => {
     // Per artista e poi per anno della prima uscita; singoli e dischi di cui c'è un brano solo restano fuori.
     expect(sections[3].items.map((i) => i.title)).toEqual(["Let Go", "Revolver", "Abbey Road"]);
     expect(sections[3].items[2]).toMatchObject({ key: "album/2", subtitle: "The Beatles · 1969", letter: "B", cover: "al-2" });
+  });
+
+  it("le raccolte stanno per gruppo, come dicono i nomi delle cartelle; in fondo le altre", () => {
+    expect(["Metal - Symphonic", "Colonne sonore – Hans Zimmer", "Linkin Park", "Sum 41", "A-ha", "Mix -", " Mix - Pop "].map(folderGroup)).toEqual(["Metal", "Colonne sonore", null, null, null, null, "Mix"]);
+    const folders = ["Linkin Park", "Mix - Pop", "Metal - Symphonic", "Horror playlist", "metal - Power", "Mix - Anni 90", "Limp Bizkit", "Solo - Uno"];
+    const order = groupCollections(folders.map((name) => ({ name }))).map((g) => [g.group, g.item.name]);
+    expect(order).toEqual([
+      // «metal» e «Metal» sono lo stesso gruppo; un prefisso con una cartella sola non fa gruppo.
+      ["metal", "metal - Power"],
+      ["metal", "Metal - Symphonic"],
+      ["Mix", "Mix - Anni 90"],
+      ["Mix", "Mix - Pop"],
+      [OTHER_COLLECTIONS, "Horror playlist"],
+      [OTHER_COLLECTIONS, "Limp Bizkit"],
+      [OTHER_COLLECTIONS, "Linkin Park"],
+      [OTHER_COLLECTIONS, "Solo - Uno"],
+    ]);
+
+    // Nel negozio: quell'ordine sugli scaffali, e un cartellino dove comincia ogni gruppo.
+    const lists: Playlist[] = folders.map((name, i) => ({ id: `c${i}`, name, songCount: 3, comment: collectionComment(name) }));
+    const [collections] = shopSections({ playlists: lists, artists: [], albums: [] });
+    expect(collections.items.map((i) => i.title)).toEqual(order.map((o) => o[1]));
+    const shop = layoutShop([collections]);
+    // Ogni gruppo comincia in cima a una colonna sua, col cartello sopra: metal, Mix, le altre.
+    expect(shop.marks.map((m) => m.letter)).toEqual(["metal", "Mix", OTHER_COLLECTIONS]);
+    const where = (title: string) => shop.slots.find((slot) => shop.items[slot.item].title === title)!;
+    expect(where("Metal - Symphonic")).toMatchObject({ col: 0, row: 1 });
+    expect(where("Mix - Anni 90")).toMatchObject({ col: 1, row: 0 });
+    expect(where("Horror playlist")).toMatchObject({ col: 2, row: 0 });
+    expect(where("Solo - Uno")).toMatchObject({ col: 2, row: 3 });
+    // Le caselle rimaste vuote sotto un gruppo non si prendono; «Vai a» guarda comunque un disco.
+    const gap = { ...slotSpot(shop, where("Metal - Symphonic").item), pitch: -0.6 };
+    expect(pick(shop, gap)).toBe(-1);
+    expect(shop.items[shop.slots[pick(shop, aisleSpot(shop, 0))].item].title).toBe("Mix - Pop");
+    // Senza gruppi (cartelle tutte sciolte) niente cartellini.
+    const plain = shopSections({ playlists: [{ id: "a", name: "Rock", comment: collectionComment("Rock") }, { id: "b", name: "Pop", comment: collectionComment("Pop") }], artists: [], albums: [] });
+    expect(plain[0].items.map((i) => i.title)).toEqual(["Pop", "Rock"]);
+    expect(layoutShop(plain).marks).toEqual([]);
   });
 
   it("gli artisti di cui hai solo brani sparsi stanno in fondo, in «Altri artisti»", () => {
@@ -128,9 +167,11 @@ describe("gli scaffali", () => {
     expect(layout.slots[perSide].x).toBeLessThan(layout.aisles[0].x);
   });
 
-  it("un cartellino dove comincia ogni lettera, solo tra artisti e album", () => {
+  it("un cartellino dove comincia ogni lettera, tra artisti e album", () => {
     const names = ["Abba", "Avril", "Beatles", "Blur", "Coldplay"].map((n, i): ShopItem => ({ key: `artist/${i}`, kind: "artist", id: `${i}`, title: n, subtitle: "", letter: n[0] }));
-    const layout = layoutShop([{ id: "collections", title: "Raccolte", items: items(3) }, { id: "artists", title: "Artisti", items: names }]);
+    // Tre raccolte sciolte (nessun gruppo): niente cartellini per loro.
+    const loose = items(3).map((i) => ({ ...i, letter: OTHER_COLLECTIONS }));
+    const layout = layoutShop([{ id: "collections", title: "Raccolte", items: loose }, { id: "artists", title: "Artisti", items: names }]);
     // Abba, Avril, Beatles e Blur stanno nella prima colonna: un cartellino solo, «A–B».
     expect(layout.marks.map((m) => [m.letter, m.aisle])).toEqual([["A–B", 1], ["C", 1]]);
     const c = layout.slots.find((s) => layout.items[s.item].title === "Coldplay")!;
