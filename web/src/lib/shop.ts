@@ -49,6 +49,45 @@ export function shelfLetter(name: string): string {
 
 const count = (n: number | undefined) => (n === 1 ? "1 brano" : `${n ?? 0} brani`);
 
+/** Il cartello delle raccolte che non stanno in nessun gruppo. */
+export const OTHER_COLLECTIONS = "Altre";
+
+/**
+ * Il gruppo che una cartella dice nel nome: «Metal - Symphonic» → «Metal», «Colonne sonore -
+ * Hans Zimmer» → «Colonne sonore». null se il nome non ha questa forma («Linkin Park»).
+ */
+export function folderGroup(name: string): string | null {
+  const m = /^(.+?)\s+[-–]\s+\S/.exec(name.trim());
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * Le raccolte in ordine di scaffale, col loro gruppo: prima i gruppi (almeno due cartelle con
+ * lo stesso inizio, «Metal - …», «Mix - …»), uno dopo l'altro in ordine alfabetico; in fondo
+ * le altre (le cartelle per artista, quelle sciolte). In alfabetico puro si mescolavano
+ * («Limp Bizkit» e «Linkin Park» in mezzo tra «Instrumental…» e «Metal - …»).
+ */
+export function groupCollections<T extends { name: string }>(collections: T[]): { item: T; group: string }[] {
+  const key = (g: string) => g.toLocaleLowerCase("it");
+  const sizes = new Map<string, number>();
+  for (const c of collections) {
+    const g = folderGroup(c.name);
+    if (g) sizes.set(key(g), (sizes.get(key(g)) ?? 0) + 1);
+  }
+  // Il nome del gruppo come lo scrive la prima cartella in ordine alfabetico.
+  const names = new Map<string, string>();
+  const sorted = [...collections].sort((a, b) => collator.compare(a.name, b.name));
+  const grouped = sorted.map((item) => {
+    const g = folderGroup(item.name);
+    if (!g || (sizes.get(key(g)) ?? 0) < 2) return { item, group: OTHER_COLLECTIONS, last: true };
+    if (!names.has(key(g))) names.set(key(g), g);
+    return { item, group: names.get(key(g))!, last: false };
+  });
+  return grouped
+    .sort((a, b) => Number(a.last) - Number(b.last) || collator.compare(a.group, b.group) || collator.compare(a.item.name, b.item.name))
+    .map(({ item, group }) => ({ item, group }));
+}
+
 /**
  * Cosa c'è nel negozio, reparto per reparto: le raccolte (le cartelle), le playlist, gli
  * artisti, gli album veri (i singoli stanno nella pagina dell'artista, come nel resto
@@ -89,7 +128,12 @@ export function shopSections(lib: { playlists: Playlist[]; artists: Artist[]; al
   const artists = sortArtists(lib.artists);
   const main = artists.filter((a) => withAlbums.has(a.id));
   const sections: ShopSection[] = [
-    { id: "collections", title: "Raccolte", items: byName.filter((p) => folderOf(p) !== null).map((p) => playlistItem(p, "collection")) },
+    {
+      id: "collections",
+      title: "Raccolte",
+      // Per gruppo («Metal», «Mix»…): la «lettera» dello scaffale è il nome del gruppo.
+      items: groupCollections(byName.filter((p) => folderOf(p) !== null)).map(({ item, group }) => ({ ...playlistItem(item, "collection"), letter: group })),
+    },
     { id: "playlists", title: "Playlist", items: byName.filter((p) => folderOf(p) === null).map((p) => playlistItem(p, "playlist")) },
     { id: "artists", title: "Artisti", items: (main.length > 0 ? main : artists).map(artistItem) },
     {
@@ -171,7 +215,7 @@ export interface Aisle {
   count: number;
 }
 
-/** Il cartellino di una lettera sopra la colonna dove comincia («A–B» se lì ne cominciano più d'una). */
+/** Il cartellino di una lettera (o di un gruppo di raccolte) sopra la colonna dove comincia; «A–B» o «Metal · Mix» se lì ne cominciano più d'uno. */
 export interface LetterMark {
   letter: string;
   aisle: number;
@@ -185,6 +229,8 @@ export interface ShopLayout {
   slots: Slot[];
   aisles: Aisle[];
   marks: LetterMark[];
+  /** Il posto che sta in una casella dello scaffale ([cell]); le caselle vuote non ci sono. */
+  grid: Map<number, number>;
   /** Colonne per scaffale. */
   cols: number;
   width: number;
@@ -198,11 +244,15 @@ export interface ShopLayout {
 
 const rowY = (row: number) => SHOP.firstRowY + (SHOP.rows - 1 - row) * SHOP.rowPitch;
 
+/** La chiave di una casella: corsia, scaffale, colonna (da davanti) e ripiano (dall'alto). */
+const cell = (cols: number, aisle: number, side: 1 | -1, col: number, row: number) => ((aisle * 2 + (side === 1 ? 0 : 1)) * cols + col) * SHOP.rows + row;
+
 /**
  * Mette i reparti sugli scaffali. Ogni reparto comincia in una corsia sua; in una corsia si
  * riempie prima lo scaffale a sinistra entrando (lato +x, da davanti a in fondo) e poi l'altro
  * tornando indietro, colonna per colonna dall'alto: così, guardando uno scaffale, l'ordine va
- * sempre da sinistra a destra, e facendo il giro della corsia lo si segue tutto.
+ * sempre da sinistra a destra, e facendo il giro della corsia lo si segue tutto. Tra le
+ * raccolte ogni gruppo («Metal», «Mix»…) comincia in cima a una colonna nuova, col suo cartello.
  * Le corsie sono lunghe quanto serve al reparto più grande (tra [SHOP.minCols] e [SHOP.maxCols] colonne).
  */
 export function layoutShop(sections: ShopSection[]): ShopLayout {
@@ -218,43 +268,60 @@ export function layoutShop(sections: ShopSection[]): ShopLayout {
   const slots: Slot[] = [];
   const aisles: Aisle[] = [];
   const marks: LetterMark[] = [];
+  const grid = new Map<number, number>();
   for (const section of sections) {
-    const parts = Math.ceil(section.items.length / capacity);
+    // I cartellini: le lettere tra artisti e album, i gruppi tra le raccolte (se ce ne sono).
+    const grouped = section.id === "collections";
+    const lettered = grouped ? section.items.some((i) => i.letter !== section.items[0].letter) : section.id !== "playlists";
+    const firstAisle = aisles.length;
     let lastLetter = "";
-    for (let part = 0; part < parts; part++) {
-      const chunk = section.items.slice(part * capacity, (part + 1) * capacity);
-      const index = aisles.length;
-      const x = SHOP.shelfDepth + SHOP.aisleWidth / 2 + index * pitch;
-      const lettered = section.id === "artists" || section.id === "albums" || section.id === "others";
-      const range = chunk[0].letter === chunk[chunk.length - 1].letter ? chunk[0].letter : `${chunk[0].letter}–${chunk[chunk.length - 1].letter}`;
-      aisles.push({ index, x, section: section.id, label: parts > 1 ? `${section.title} · ${range}` : section.title, first: slots.length, count: chunk.length });
-      chunk.forEach((item, k) => {
-        const side: 1 | -1 = k < cols * perCol ? 1 : -1;
-        const onSide = side === 1 ? k : k - cols * perCol;
-        const along = Math.floor(onSide / perCol);
-        // Il secondo scaffale si riempie tornando: dal fondo verso l'ingresso.
-        const col = side === 1 ? along : cols - 1 - along;
-        const row = onSide % perCol;
-        const slot: Slot = {
-          item: items.length,
-          aisle: index,
-          side,
-          col,
-          row,
-          x: x + side * (SHOP.aisleWidth / 2 + SHOP.faceInset),
-          y: rowY(row),
-          z: shelfStart + SHOP.endPad + (col + 0.5) * SHOP.colPitch,
-        };
-        if (lettered && item.letter !== lastLetter) {
-          // Più lettere che cominciano nella stessa colonna stanno su un cartellino solo: «A–B».
-          const above = marks[marks.length - 1];
-          if (above && above.aisle === index && above.side === side && above.z === slot.z) above.letter = `${above.letter.split("–")[0]}–${item.letter}`;
-          else marks.push({ letter: item.letter, aisle: index, side, x: slot.x, z: slot.z });
-          lastLetter = item.letter;
-        }
-        items.push(item);
-        slots.push(slot);
-      });
+    let aisle: Aisle | null = null;
+    // La casella dove va il prossimo disco, contando lungo il giro della corsia.
+    let k = 0;
+    section.items.forEach((item, n) => {
+      // Un gruppo di raccolte comincia in cima a una colonna.
+      if (grouped && lettered && n > 0 && item.letter !== section.items[n - 1].letter && k % perCol !== 0) k += perCol - (k % perCol);
+      if (!aisle || k >= capacity) {
+        aisle = { index: aisles.length, x: SHOP.shelfDepth + SHOP.aisleWidth / 2 + aisles.length * pitch, section: section.id, label: section.title, first: slots.length, count: 0 };
+        aisles.push(aisle);
+        k = 0;
+      }
+      const side: 1 | -1 = k < cols * perCol ? 1 : -1;
+      const onSide = side === 1 ? k : k - cols * perCol;
+      const along = Math.floor(onSide / perCol);
+      // Il secondo scaffale si riempie tornando: dal fondo verso l'ingresso.
+      const col = side === 1 ? along : cols - 1 - along;
+      const row = onSide % perCol;
+      const slot: Slot = {
+        item: items.length,
+        aisle: aisle.index,
+        side,
+        col,
+        row,
+        x: aisle.x + side * (SHOP.aisleWidth / 2 + SHOP.faceInset),
+        y: rowY(row),
+        z: shelfStart + SHOP.endPad + (col + 0.5) * SHOP.colPitch,
+      };
+      if (lettered && item.letter !== lastLetter) {
+        // Più lettere che cominciano nella stessa colonna stanno su un cartellino solo: «A–B».
+        const above = marks[marks.length - 1];
+        if (above && above.aisle === aisle.index && above.side === side && above.z === slot.z) above.letter = `${above.letter.split("–")[0]}–${item.letter}`;
+        else marks.push({ letter: item.letter, aisle: aisle.index, side, x: slot.x, z: slot.z });
+        lastLetter = item.letter;
+      }
+      grid.set(cell(cols, aisle.index, side, col, row), slots.length);
+      items.push(item);
+      slots.push(slot);
+      aisle.count++;
+      k++;
+    });
+    // Un reparto su più corsie: il cartello di ognuna dice da dove a dove arriva.
+    if (aisles.length - firstAisle > 1) {
+      for (const a of aisles.slice(firstAisle)) {
+        const from = items[a.first].letter;
+        const to = items[a.first + a.count - 1].letter;
+        a.label = `${section.title} · ${from === to ? from : `${from}–${to}`}`;
+      }
     }
   }
   return {
@@ -262,6 +329,7 @@ export function layoutShop(sections: ShopSection[]): ShopLayout {
     slots,
     aisles,
     marks,
+    grid,
     cols,
     width: Math.max(1, aisles.length) * pitch,
     depth: shelfEnd + SHOP.backHall,
@@ -336,9 +404,9 @@ export function slotSpot(layout: ShopLayout, slot: number): Pose {
 export function aisleSpot(layout: ShopLayout, aisle: number): Pose {
   const a = layout.aisles[aisle];
   if (!a) return entrance(layout);
-  const col = a.count > SHOP.rows && layout.cols > 1 ? 1 : 0;
-  const atEyes = col * SHOP.rows + 1;
-  return slotSpot(layout, a.first + (atEyes < a.count ? atEyes : col * SHOP.rows));
+  const at = (col: number, row: number) => layout.grid.get(cell(layout.cols, aisle, 1, col, row));
+  const col = at(1, 0) !== undefined ? 1 : 0;
+  return slotSpot(layout, at(col, 1) ?? at(col, 0) ?? a.first);
 }
 
 const plain = (text: string) =>
@@ -397,11 +465,7 @@ export function pick(layout: ShopLayout, pose: Pose): number {
   if (col < 0 || col >= layout.cols || fromBottom < 0 || fromBottom >= SHOP.rows) return -1;
   // Un po' di tolleranza attorno alla custodia: prenderla dev'essere facile.
   if (Math.abs(y - (SHOP.firstRowY + fromBottom * SHOP.rowPitch)) > SHOP.rowPitch / 2) return -1;
-  const row = SHOP.rows - 1 - fromBottom;
-  const a = layout.aisles[aisle];
-  const along = side === 1 ? col : layout.cols - 1 - col;
-  const k = (side === 1 ? 0 : layout.cols * SHOP.rows) + along * SHOP.rows + row;
-  return k < a.count ? a.first + k : -1;
+  return layout.grid.get(cell(layout.cols, aisle, side, col, SHOP.rows - 1 - fromBottom)) ?? -1;
 }
 
 /**
