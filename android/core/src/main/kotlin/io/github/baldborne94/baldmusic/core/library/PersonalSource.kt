@@ -19,6 +19,8 @@ class PersonalSource(
     private val serverCollections: suspend () -> List<LibraryNode> = { emptyList() },
     /** L'ultimo elenco già letto di [serverCollections], per contarle senza andare in rete. */
     private val knownServerCollections: () -> List<LibraryNode> = { emptyList() },
+    /** Cosa dire in cima alle raccolte se il server non risponde ([RemoteSource.notice]). */
+    private val serverNotice: () -> String? = { null },
     private val library: () -> UserLibrary,
 ) : MusicSource {
 
@@ -47,7 +49,11 @@ class PersonalSource(
             TOP -> lib.topTracks().mapNotNull { trackNode(it, MediaId(KEY, TOP)) }
             RECENT -> lib.recent.mapNotNull { recentNode(lib, it) }
             // Prima quelle che ascolti (in auto si scorre poco), poi le altre dalla A alla Z.
-            COLLECTIONS -> collectionNodes(lib, serverCollections())
+            COLLECTIONS -> {
+                val nodes = collectionNodes(lib, serverCollections())
+                // Il NAS non risponde (Tailscale spento): lo si dice in cima, anche in Android Auto.
+                listOfNotNull(serverNotice()?.let { LibraryNode(MediaId(KEY, COLLECTIONS, OFFLINE).toString(), it, Kind.MESSAGE) }) + nodes
+            }
             PLAYLISTS -> lib.playlists.filterNot { it.isCollection }.map(::playlistNode)
             PLAYLIST -> lib.playlists.firstOrNull { it.id == id.id }?.let { pl ->
                 pl.tracks.mapNotNull { trackNode(it, MediaId(KEY, PLAYLIST, pl.id)) }
@@ -199,6 +205,8 @@ class PersonalSource(
         const val PLAYLISTS = "playlists"
         /** Le raccolte: le cartelle del telefono, modificabili come playlist. */
         const val COLLECTIONS = "collections"
+        /** L'avviso in cima alle raccolte quando il server non risponde. */
+        const val OFFLINE = "offline"
         const val PLAYLIST = "playlist"
         const val RECENT = "recent"
         const val TOP = "top"

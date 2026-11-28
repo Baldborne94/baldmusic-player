@@ -175,8 +175,12 @@ fun HomeScreen(vm: PlayerViewModel) {
         }
 
         if (!collections.isNullOrEmpty()) {
+            // «Il NAS non risponde: accendi Tailscale»: un avviso, non una raccolta.
+            val offline = collections.firstOrNull { it.mediaId == SERVER_OFFLINE }
+            val shown = collections.filterNot { it.mediaId == SERVER_OFFLINE }
             item { SectionHeader("Le tue raccolte", "Mostra tutto") { ui.open("${PersonalSource.KEY}/${PersonalSource.COLLECTIONS}", "Raccolte") } }
-            item { Carousel(collections.orEmpty(), 140.dp) { ui.open(it.mediaId, it.title()) } }
+            offline?.let { item { OfflineNotice(it.title()) } }
+            if (shown.isNotEmpty()) item { Carousel(shown, 140.dp) { ui.open(it.mediaId, it.title()) } }
         }
 
         if (!recent.isNullOrEmpty()) {

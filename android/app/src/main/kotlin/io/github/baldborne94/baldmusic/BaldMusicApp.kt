@@ -111,6 +111,8 @@ class BaldMusicApp : Application() {
             // Le raccolte del server (la musica sul NAS) stanno in «Raccolte» con quelle del telefono.
             serverCollections = { remoteSource()?.collectionsOrLast().orEmpty() },
             knownServerCollections = { remoteSource()?.lastCollections.orEmpty() },
+            // «Il NAS non risponde: accendi Tailscale» in cima alle raccolte.
+            serverNotice = { remoteSource()?.notice() },
         )
         backups.start()
         serverSync.start()
@@ -128,7 +130,15 @@ class BaldMusicApp : Application() {
         val creds = settings.credentials
         if (creds != remoteCreds) {
             remoteCreds = creds
-            remote = creds?.let { RemoteSource(SubsonicClient(it, http), offline = { serverDownloads.state.value }, fileOf = serverDownloads::fileOf) }
+            remote = creds?.let {
+                RemoteSource(
+                    SubsonicClient(it, http),
+                    offline = { serverDownloads.state.value },
+                    fileOf = serverDownloads::fileOf,
+                    // Le raccolte dell'ultima volta, anche ad app chiusa e col NAS irraggiungibile.
+                    savedCollections = io.github.baldborne94.baldmusic.data.SavedServerCollections(filesDir, it.url, it.user),
+                )
+            }
         }
         return remote
     }

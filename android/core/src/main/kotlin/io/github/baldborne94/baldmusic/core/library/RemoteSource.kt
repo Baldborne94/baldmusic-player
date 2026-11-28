@@ -24,7 +24,25 @@ class RemoteSource(
     private val client: SubsonicClient,
     private val offline: () -> ServerDownloads = { ServerDownloads() },
     private val fileOf: (songId: String) -> String? = { null },
+    /**
+     * Dove ricordare l'ultimo elenco delle raccolte anche ad app chiusa: senza rete (Tailscale
+     * spento) le raccolte restano in «Raccolte» invece di una pagina vuota.
+     */
+    private val savedCollections: SavedCollections = SavedCollections.NONE,
 ) : MusicSource {
+
+    /** L'ultimo elenco delle raccolte del server, salvato sul telefono (per server e utente). */
+    interface SavedCollections {
+        fun load(): List<Playlist>?
+        fun save(list: List<Playlist>)
+
+        companion object {
+            val NONE = object : SavedCollections {
+                override fun load(): List<Playlist>? = null
+                override fun save(list: List<Playlist>) {}
+            }
+        }
+    }
 
     override val key = KEY
     override val title = "Server"
@@ -107,19 +125,47 @@ class RemoteSource(
         else -> emptyList()
     }
 
-    /** L'ultimo elenco delle raccolte letto dal server: senza rete si mostra questo. */
-    @Volatile var lastCollections: List<LibraryNode> = emptyList()
+    /** L'ultimo elenco delle raccolte letto dal server (anche in una volta prima): senza rete si mostra questo. */
+    @Volatile var lastCollections: List<LibraryNode> = savedCollections.load().orEmpty().let(::collectionNodes)
+        private set
+
+    /** Com'è andata l'ultima lettura delle raccolte: true risponde, false no, null non si sa ancora. */
+    @Volatile var reachable: Boolean? = null
         private set
 
     /**
      * Le raccolte del server: ogni prima cartella della musica di Navidrome è una playlist
      * riconosciuta dal commento ([Playlist.isPcCollection], le crea l'app web), dalla A alla Z.
      */
-    suspend fun collections(): List<LibraryNode> =
-        client.playlists().filter { it.isPcCollection }
-            .sortedBy { ArtistNames.sortKey(it.name) }
-            .map { playlistNode(it).copy(subtitle = "Raccolta · ${count(it.songCount ?: 0)}") }
-            .also { lastCollections = it }
+    suspend fun collections(): List<LibraryNode> {
+        val found = try {
+            client.playlists().filter { it.isPcCollection }.map { Playlist(it.id, it.name, it.songCount, it.coverArt, it.comment) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reachable = false
+            throw e
+        }
+        reachable = true
+        val nodes = collectionNodes(found)
+        if (nodes != lastCollections) runCatching { savedCollections.save(found) }
+        lastCollections = nodes
+        return nodes
+    }
+
+    private fun collectionNodes(list: List<Playlist>) = list
+        .sortedBy { ArtistNames.sortKey(it.name) }
+        .map { playlistNode(it).copy(subtitle = "Raccolta · ${count(it.songCount ?: 0)}") }
+
+    /**
+     * Cosa dire sopra le raccolte quando il server non risponde (null = risponde, o non si sa).
+     * Con la musica sul NAS è quasi sempre Tailscale spento sul telefono.
+     */
+    fun notice(): String? = when {
+        reachable != false -> null
+        lastCollections.isNotEmpty() -> OFFLINE_SAVED
+        else -> OFFLINE
+    }
 
     /**
      * Le raccolte per «La tua musica» (Home, Libreria, Auto): mai un errore e mai più di
@@ -132,7 +178,7 @@ class RemoteSource(
             reading?.takeIf { it.isActive } ?: background.async { collections() }.also { reading = it }
         }
         return try {
-            withTimeoutOrNull(waitMs) { job.await() } ?: lastCollections
+            withTimeoutOrNull(waitMs) { job.await() } ?: lastCollections.also { reachable = false }
         } catch (e: CancellationException) {
             if (job.isCancelled) lastCollections else throw e
         } catch (e: Exception) {
@@ -248,6 +294,12 @@ class RemoteSource(
             entries.indices.filter { entries[it] in songIds }.reversed()
 
         const val KEY = "remote"
+
+        /** Il server non risponde e ci sono le raccolte dell'ultima volta. */
+        const val OFFLINE_SAVED = "Il NAS non risponde: accendi Tailscale. Qui sotto le raccolte dell'ultima volta, si aprono quando torna."
+
+        /** Il server non risponde e non si sa ancora quali raccolte ha. */
+        const val OFFLINE = "Il NAS non risponde: accendi Tailscale per vedere le sue raccolte."
         const val RECENT = "recent"
         const val ALBUMS = "albums"
         const val ARTISTS = "artists"

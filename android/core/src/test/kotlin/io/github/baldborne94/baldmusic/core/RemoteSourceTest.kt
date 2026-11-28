@@ -320,6 +320,46 @@ class RemoteSourceTest {
         assertEquals(listOf("Disney Italia", "Movie Soundtracks"), source.collectionsOrLast().map { it.title })
     }
 
+    private class Memory(var list: List<io.github.baldborne94.baldmusic.core.subsonic.Playlist>? = null) : RemoteSource.SavedCollections {
+        var saves = 0
+        override fun load() = list
+        override fun save(list: List<io.github.baldborne94.baldmusic.core.subsonic.Playlist>) {
+            saves++
+            this.list = list
+        }
+    }
+
+    private fun sourceWith(saved: Memory) =
+        RemoteSource(SubsonicClient(Credentials.create(server.url("/").toString(), "ale", "sesame", "c19b2d"), OkHttpClient()), savedCollections = saved)
+
+    @Test
+    fun `aprendo l'app col NAS spento ci sono le raccolte dell'ultima volta, con l'avviso`() = kotlinx.coroutines.runBlocking {
+        // La volta prima: il server risponde e l'elenco si salva sul telefono (senza brani).
+        nd["getPlaylists"] = withCollections
+        val saved = Memory()
+        assertEquals(2, sourceWith(saved).collectionsOrLast().size)
+        assertEquals(listOf("Movie Soundtracks", "Disney Italia"), saved.list!!.map { it.name })
+        assertTrue(saved.list!!.all { it.entry.isEmpty() && it.owner == null })
+        // Stesso elenco: non si riscrive.
+        sourceWith(saved).collectionsOrLast()
+        assertEquals(1, saved.saves)
+
+        // Riaperta col NAS irraggiungibile (Tailscale spento): l'elenco di prima e l'avviso.
+        nd.routes.remove("getPlaylists")
+        val offline = sourceWith(saved)
+        assertNull(offline.notice())
+        assertEquals(listOf("Disney Italia", "Movie Soundtracks"), offline.collectionsOrLast().map { it.title })
+        assertEquals(RemoteSource.OFFLINE_SAVED, offline.notice())
+        // Senza niente di salvato l'avviso dice solo di accendere Tailscale.
+        val fresh = sourceWith(Memory())
+        fresh.collectionsOrLast()
+        assertEquals(RemoteSource.OFFLINE, fresh.notice())
+        // Torna la rete: niente più avviso.
+        nd["getPlaylists"] = withCollections
+        fresh.collectionsOrLast()
+        assertNull(fresh.notice())
+    }
+
     @Test
     fun `un server che non risponde fa aspettare le raccolte al massimo il tempo dato`() = kotlinx.coroutines.runBlocking {
         val gate = java.util.concurrent.CountDownLatch(1)
