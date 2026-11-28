@@ -145,7 +145,8 @@ test.describe("Libreria e raccolte", () => {
     await expect.poll(() => titles(page)).toEqual(["2 Hearts", "10 Years", "anima", "Bring Me to Life", "Zombie"]);
     expect(dialogs[0]).toContain("Ordinare la playlist per titolo?");
     expect(server.playlist("pl")!.songIds).toEqual(["s4", "s3", "s1", "s2", "s0"]);
-    expect(server.callsOf("createPlaylist").at(-1)!.params.get("playlistId")).toBe("pl");
+    // Riscritta, non ricreata (l'allineamento delle raccolte all'avvio crea le sue, prima o dopo).
+    expect(server.callsOf("createPlaylist").filter((c) => c.params.get("playlistId") === "pl")).toHaveLength(1);
   });
 
   test("trascinare brani sulla barra laterale: playlist e «Brani che ti piacciono»", async ({ page, navidrome, login }) => {

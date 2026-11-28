@@ -1,4 +1,4 @@
-import type { Album, Song } from "../lib/subsonic";
+import type { Album, Artist, Song } from "../lib/subsonic";
 
 // Un Navidrome finto, tutto in memoria: risponde alle chiamate Subsonic che fa l'app
 // con lo stesso JSON del server vero. Lo usano i test unitari (fetch finto) e le prove
@@ -127,14 +127,24 @@ export class FakeNavidrome {
       case "unstar":
         this.starred.delete(q.get("id") ?? "");
         return ok();
-      case "getAlbumList2":
-        return ok({ albumList2: { album: this.albums().slice(0, Number(q.get("size") ?? 10)) } });
+      case "getAlbumList2": {
+        const offset = Number(q.get("offset") ?? 0);
+        return ok({ albumList2: { album: this.albums().slice(offset, offset + Number(q.get("size") ?? 10)) } });
+      }
       case "getAlbum": {
         const a = this.albums().find((x) => x.id === q.get("id"));
         return a ? ok({ album: { ...a, song: this.songs.filter((s) => s.albumId === a.id) } }) : fail(70, "Album non trovato");
       }
-      case "getArtists":
-        return ok({ artists: { index: [] } });
+      case "getArtists": {
+        // Per lettera, come Navidrome.
+        const index = new Map<string, Artist[]>();
+        for (const a of this.artists()) index.set(a.name.charAt(0).toUpperCase(), [...(index.get(a.name.charAt(0).toUpperCase()) ?? []), a]);
+        return ok({ artists: { index: [...index].map(([name, artist]) => ({ name, artist })) } });
+      }
+      case "getArtist": {
+        const a = this.artists().find((x) => x.id === q.get("id"));
+        return a ? ok({ artist: { ...a, album: this.albums().filter((x) => x.artistId === a.id) } }) : fail(70, "Artista non trovato");
+      }
       case "getGenres":
         return ok({ genres: {} });
       case "getRandomSongs":
@@ -185,11 +195,23 @@ export class FakeNavidrome {
     return p.songIds.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
   }
 
+  /** Gli artisti dei brani che hanno un `artistId`, con quanti album hanno. */
+  private artists(): Artist[] {
+    const out = new Map<string, Artist>();
+    for (const a of this.albums()) {
+      if (!a.artistId) continue;
+      const artist = out.get(a.artistId) ?? { id: a.artistId, name: a.artist ?? "", albumCount: 0 };
+      artist.albumCount = (artist.albumCount ?? 0) + 1;
+      out.set(a.artistId, artist);
+    }
+    return [...out.values()];
+  }
+
   private albums(): Album[] {
     const out = new Map<string, Album>();
     for (const s of this.songs) {
       if (!s.albumId) continue;
-      const a = out.get(s.albumId) ?? { id: s.albumId, name: s.album ?? "", artist: s.artist, artistId: s.artistId, coverArt: s.albumId, songCount: 0 };
+      const a = out.get(s.albumId) ?? { id: s.albumId, name: s.album ?? "", artist: s.artist, artistId: s.artistId, coverArt: s.albumId, songCount: 0, year: s.year };
       a.songCount = (a.songCount ?? 0) + 1;
       out.set(s.albumId, a);
     }

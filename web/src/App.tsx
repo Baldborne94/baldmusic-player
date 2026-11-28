@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Icon } from "./components/Icon";
 import { Login } from "./components/Login";
 import { FullPlayer, QueueList, RightPanel } from "./components/Panels";
@@ -15,6 +15,10 @@ import { CleanupPage } from "./views/Cleanup";
 import { TrashPage } from "./views/Trash";
 import { Search } from "./views/Search";
 import { Settings } from "./views/Settings";
+import { Loading } from "./components/States";
+
+// Il Negozio in 3D porta con sé three.js: si scarica solo quando lo apri.
+const Shop = lazy(() => import("./views/Shop"));
 
 function View({ route }: { route: Route }) {
   switch (route.name) {
@@ -59,11 +63,19 @@ function View({ route }: { route: Route }) {
       );
     case "settings":
       return <Settings />;
+    case "shop":
+      return (
+        <Suspense fallback={<Loading />}>
+          <Shop />
+        </Suspense>
+      );
   }
 }
 
-function useShortcuts(openFull: () => void) {
+function useShortcuts(openFull: () => void, enabled: boolean) {
   useEffect(() => {
+    // Nel Negozio i tasti servono per camminare (S, frecce…): le scorciatoie le gestisce lui.
+    if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -92,7 +104,7 @@ function useShortcuts(openFull: () => void) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openFull]);
+  }, [openFull, enabled]);
 }
 
 const PANEL_KEY = "baldmusic.panel";
@@ -119,7 +131,7 @@ export function App() {
   };
   const openFull = useCallback(() => setFull(true), []);
   const closeFull = useCallback(() => setFull(false), []);
-  useShortcuts(openFull);
+  useShortcuts(openFull, route.name !== "shop");
 
   useEffect(() => {
     if (!client) return;
@@ -155,6 +167,9 @@ export function App() {
           </a>
           <a className={`side__link ${at("search") ? "is-active" : ""}`} href={href({ name: "search", query: "" })}>
             <Icon name="search" /> Cerca
+          </a>
+          <a className={`side__link side__link--shop ${at("shop") ? "is-active" : ""}`} href={href({ name: "shop" })}>
+            <Icon name="album" /> Negozio
           </a>
         </div>
         <div className="side__box side__box--grow">

@@ -2470,6 +2470,335 @@ kbd {
   padding: 6px 10px;
 }
 
+/* ---------- il Negozio in 3D (views/Shop.tsx) ----------
+   Copre tutto tranne la barra del lettore: si cammina tra gli scaffali, la musica resta sotto. */
+
+.shop {
+  position: fixed;
+  inset: 0 0 calc(var(--bar-h) + var(--gap)) 0;
+  z-index: 40;
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+}
+
+.shop--message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.shop__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: crosshair;
+}
+
+.shop--inspect .shop__canvas {
+  cursor: default;
+}
+
+.shop__nogl {
+  position: absolute;
+  inset: 40% 20% auto;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.shop__top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.shop__top > * {
+  pointer-events: auto;
+}
+
+.shop__exit,
+.shop__aisle,
+.shop__ghost,
+.shop__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.shop__exit:hover,
+.shop__ghost:hover {
+  text-decoration: none;
+  background: var(--hover);
+}
+
+.shop--message .shop__exit {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+}
+
+.shop__aisles {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.shop__aisle:hover {
+  background: var(--hover);
+}
+
+.shop__aisle.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+
+/* Il mirino: quello che ha sotto è il disco che prendi. */
+.shop__aim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.shop__label,
+.shop__hint,
+.shop__intro {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  text-align: center;
+}
+
+.shop__label {
+  top: calc(50% + 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  max-width: min(520px, 80vw);
+}
+
+.shop__label strong {
+  font-size: 16px;
+}
+
+.shop__label span {
+  color: var(--muted);
+}
+
+.shop__label em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.shop__hint {
+  bottom: 16px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.shop__intro {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 22px 28px;
+  max-width: min(560px, 86vw);
+}
+
+.shop__intro h1 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+}
+
+.shop__intro p {
+  margin: 6px 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.shop kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: 700 12px/1.5 inherit;
+  text-align: center;
+}
+
+/* Il disco in mano: a destra i suoi brani. */
+.shop__panel {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  bottom: 16px;
+  width: min(400px, 44vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  user-select: text;
+}
+
+.shop__kind {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.shop__panel h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.shop__panel > p {
+  margin: 0;
+}
+
+.shop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.shop__play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #000;
+  font-weight: 800;
+}
+
+.shop__play:disabled,
+.shop__ghost:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shop__tracks {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.shop__tracks button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+
+.shop__tracks button:hover {
+  background: var(--hover);
+}
+
+.shop__tracks button.is-current {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.shop__n,
+.shop__d {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.shop__n {
+  text-align: right;
+}
+
+.shop__t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop__t small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop__back {
+  align-self: flex-start;
+}
+
+.shop__back:hover {
+  background: var(--hover);
+}
+
+/* Il Negozio è per il PC: sul telefono la voce non c'è. */
+@media (max-width: 760px) {
+  .side__link--shop {
+    display: none;
+  }
+
+  .shop {
+    bottom: 0;
+  }
+}
+
 /* ---------- tema pop (come il logo e l'app Android) ----------
    `data-theme="pop"` su <html> lo mette lib/theme.ts: di serie quando il computer è in tema chiaro.
    Crema, bianco, giallo #FFD23F, contorni neri con ombra netta, rosso #E11D48, titoli in Archivo Black. */
@@ -2873,4 +3202,35 @@ kbd {
     text-decoration: underline 3px var(--accent);
     text-underline-offset: 3px;
   }
+}
+
+/* Il Negozio nel pop: cartelli e tasti col contorno nero e l'ombra netta. */
+[data-theme="pop"] .shop__exit,
+[data-theme="pop"] .shop__aisle,
+[data-theme="pop"] .shop__ghost,
+[data-theme="pop"] .shop__back,
+[data-theme="pop"] .shop__label,
+[data-theme="pop"] .shop__hint,
+[data-theme="pop"] .shop__intro,
+[data-theme="pop"] .shop__panel {
+  background: #fff;
+  border: var(--pop-line);
+  box-shadow: var(--pop-shadow);
+  backdrop-filter: none;
+}
+
+[data-theme="pop"] .shop__aisle.is-active {
+  background: var(--yellow);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+[data-theme="pop"] .shop__play {
+  border: var(--pop-line);
+  box-shadow: var(--pop-shadow);
+  color: #fff;
+}
+
+[data-theme="pop"] .shop__aisles {
+  padding: 0 6px 6px 0;
 }

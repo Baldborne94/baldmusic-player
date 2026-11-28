@@ -21,10 +21,11 @@ export type Route =
   | { name: "decade"; id: string }
   | { name: "stats" }
   | { name: "queue" }
+  | { name: "shop" }
   | { name: "settings" };
 
 const WITH_ID = new Set(["album", "artist", "playlist", "genre", "decade"]);
-const SIMPLE = new Set(["library", "albums", "artists", "playlists", "collections", "cleanup", "trash", "liked", "stats", "queue", "settings"]);
+const SIMPLE = new Set(["library", "albums", "artists", "playlists", "collections", "cleanup", "trash", "liked", "stats", "queue", "shop", "settings"]);
 
 /** Un "%" scritto a mano (#/genre/100%) farebbe lanciare decodeURIComponent: resta com'è. */
 function decode(part: string): string {
