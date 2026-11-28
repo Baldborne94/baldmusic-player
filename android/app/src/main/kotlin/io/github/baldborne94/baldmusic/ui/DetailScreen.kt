@@ -228,6 +228,11 @@ fun DetailScreen(vm: PlayerViewModel, mediaId: String, title: String) {
                 }
             }
 
+            // «Il NAS non risponde: accendi Tailscale» in cima alle raccolte.
+            list.firstOrNull { it.mediaId == SERVER_OFFLINE }?.let { notice ->
+                item(key = SERVER_OFFLINE, span = full) { OfflineNotice(notice.title()) }
+            }
+
             // Album, playlist, artisti: in griglia, tranne dentro un artista dove sono una lista con l'anno.
             // Le intestazioni (lettera, tipo di uscita) vengono dal gruppo di ogni elemento, come in Android Auto.
             if (containers.isNotEmpty()) {

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,10 +79,13 @@ fun LibraryScreen(vm: PlayerViewModel) {
     val deletedFolders = remember(lib, phoneFolders) { lib.deletedFolders(phoneFolders) }
 
     // Una volta per elenco, non a ogni ridisegno; la chiave d'ordine si calcola una volta per elemento.
-    val items: List<MediaItem> = remember(filter, alphabetical, collections, playlists, recent, albums, artists, serverPlaylists, podcastShows) {
+    // «Il NAS non risponde: accendi Tailscale»: un avviso in cima, non una raccolta.
+    val offline = remember(collections) { collections?.firstOrNull { it.mediaId == SERVER_OFFLINE } }
+    val shownCollections = remember(collections) { collections?.filterNot { it.mediaId == SERVER_OFFLINE } }
+    val items: List<MediaItem> = remember(filter, alphabetical, shownCollections, playlists, recent, albums, artists, serverPlaylists, podcastShows) {
         when (filter) {
-            null -> (collections.orEmpty() + playlists.orEmpty() + recent.orEmpty()).distinctBy { it.mediaId }
-            Filter.COLLECTION -> collections.orEmpty()
+            null -> (shownCollections.orEmpty() + playlists.orEmpty() + recent.orEmpty()).distinctBy { it.mediaId }
+            Filter.COLLECTION -> shownCollections.orEmpty()
             Filter.PLAYLIST -> playlists.orEmpty() + serverPlaylists.orEmpty()
             Filter.ALBUM -> albums.orEmpty()
             Filter.ARTIST -> artists.orEmpty()
@@ -134,6 +138,9 @@ fun LibraryScreen(vm: PlayerViewModel) {
                     Text(if (alphabetical) "Alfabetico" else "Recenti", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
             }
+            if (offline != null && (filter == null || filter == Filter.COLLECTION)) {
+                item(key = "nas-spento") { OfflineNotice(offline.title()) }
+            }
             if (filter == null || filter == Filter.PLAYLIST) {
                 item {
                     val liked = MediaItem.Builder()
@@ -171,7 +178,7 @@ fun LibraryScreen(vm: PlayerViewModel) {
                     }
                 }
             }
-            if (items.isEmpty() && filter == null) {
+            if (items.isEmpty() && filter == null && offline == null) {
                 item { Message("Crea la tua prima playlist con il + qui sopra, oppure tocca il cuore sui brani che ti piacciono.") }
             }
         }
@@ -193,5 +200,21 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier.popCard(RoundedCornerShape(50), shadow = 2.dp, border = 2.dp).clip(RoundedCornerShape(50)).background(if (selected) Accent else Surface2).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Text(label, fontSize = 14.sp, color = if (selected) (if (isPop) Color.White else Color.Black) else TextColor, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** L'ID dell'avviso «Il NAS non risponde» in cima alle raccolte ([PersonalSource.OFFLINE]). */
+val SERVER_OFFLINE = io.github.baldborne94.baldmusic.core.library.MediaId(PersonalSource.KEY, PersonalSource.COLLECTIONS, PersonalSource.OFFLINE).toString()
+
+/** «Il NAS non risponde: accendi Tailscale…», in un riquadro in evidenza. */
+@Composable
+fun OfflineNotice(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(Surface2).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.CloudOff, null, tint = Danger)
+        Spacer(Modifier.width(12.dp))
+        Text(text, fontSize = 14.sp)
     }
 }

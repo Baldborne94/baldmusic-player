@@ -137,4 +137,20 @@ class CollectionGroupsTest {
         assertEquals(listOf("Disney", "Disney Pixar"), source.search("disney").map { it.title })
         assertEquals("me/playlist/disney", source.search("disney").first().mediaId)
     }
+
+    @Test
+    fun `col NAS che non risponde l'avviso sta in cima alle raccolte, anche in Android Auto`() = runBlocking {
+        val lib = UserLibrary()
+        var notice: String? = "Il NAS non risponde: accendi Tailscale."
+        val source = PersonalSource(serverCollections = { listOf(server("Rock")) }, serverNotice = { notice }) { lib }
+        val nodes = source.children(MediaId(PersonalSource.KEY, PersonalSource.COLLECTIONS))
+        assertEquals(listOf(Kind.MESSAGE, Kind.PLAYLIST), nodes.map { it.kind })
+        assertEquals("me/collections/offline", nodes[0].mediaId)
+        // Non si apre e non suona.
+        assertEquals(false, nodes[0].browsable)
+        notice = null
+        assertEquals(listOf("Rock"), source.children(MediaId(PersonalSource.KEY, PersonalSource.COLLECTIONS)).map { it.title })
+        // Il numero delle raccolte non conta l'avviso.
+        assertEquals("1 raccolta", PersonalSource(knownServerCollections = { listOf(server("Rock")) }, serverNotice = { "x" }) { lib }.sections().first().subtitle)
+    }
 }
