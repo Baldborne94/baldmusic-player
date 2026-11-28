@@ -17,7 +17,8 @@ export default defineConfig({
     baseURL: "http://localhost:4173/",
     trace: "retain-on-failure",
     acceptDownloads: true,
-    launchOptions: { executablePath },
+    // Il Negozio disegna in 3D: senza scheda video Chromium usa SwiftShader.
+    launchOptions: { executablePath, args: ["--enable-unsafe-swiftshader"] },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } }],
   webServer: {

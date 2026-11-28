@@ -7,4 +7,6 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   base: "./",
   plugins: [react()],
+  // Il Negozio in 3D (three.js) sta in un pezzo a parte, scaricato solo aprendolo: è grosso, ma è giusto così.
+  build: { chunkSizeWarningLimit: 700 },
 });
