@@ -241,7 +241,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playingFrom = from ?: item.mediaMetadata.albumTitle?.toString()
         playingContainer = io.github.baldborne94.baldmusic.core.library.MediaId.parse(item.mediaId)?.parent?.toString()
         b.shuffleModeEnabled = false
-        b.setMediaItem(MediaItem.Builder().setMediaId(item.mediaId).build())
+        // Con titolo e copertina: il mini player li mostra subito, con la rotellina, mentre il
+        // servizio prepara la coda (fuori casa, col server dietro Tailscale, può volerci un po').
+        b.setMediaItem(MediaItem.Builder().setMediaId(item.mediaId).setMediaMetadata(item.mediaMetadata).build())
         b.prepare()
         b.play()
     }

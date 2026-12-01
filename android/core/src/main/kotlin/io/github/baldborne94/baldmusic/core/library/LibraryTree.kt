@@ -29,12 +29,13 @@ class LibraryTree(
         LibraryNode(mediaId = it.key, title = it.title, kind = LibraryNode.Kind.SOURCE)
     }
 
-    suspend fun children(mediaId: String): List<LibraryNode> {
+    /** I figli di [mediaId]; un elenco già letto da meno di [maxAgeMs] non si richiede alla sorgente. */
+    suspend fun children(mediaId: String, maxAgeMs: Long = CACHE_MS): List<LibraryNode> {
         if (mediaId == MediaId.ROOT) return rootNodes()
         val id = MediaId.parse(mediaId) ?: return emptyList()
         val src = source(id.source) ?: return emptyList()
         if (!src.cacheable) return if (id.kind == null) src.sections() else src.children(id)
-        synchronized(cache) { cache[mediaId] }?.let { if (clock() - it.at < CACHE_MS) return it.nodes }
+        synchronized(cache) { cache[mediaId] }?.let { if (clock() - it.at < maxAgeMs) return it.nodes }
         val nodes = if (id.kind == null) src.sections() else src.children(id)
         synchronized(cache) { cache[mediaId] = Cached(clock(), nodes) }
         return nodes
@@ -63,10 +64,12 @@ class LibraryTree(
      */
     suspend fun queueFor(mediaId: String): Pair<List<LibraryNode>, Int> {
         val id = MediaId.parse(mediaId) ?: return emptyList<LibraryNode>() to 0
-        if (!id.isTrack) return playableIn(mediaId) to 0
+        // Si suona l'elenco che è sullo schermo, anche se letto da un po' ([QUEUE_CACHE_MS]):
+        // richiederlo al server costava un giro in rete a ogni tocco, lento fuori casa con Tailscale.
+        if (!id.isTrack) return playableIn(mediaId, QUEUE_CACHE_MS) to 0
         val parent = id.parent
         if (parent != null) {
-            val siblings = playableIn(parent.toString())
+            val siblings = playableIn(parent.toString(), QUEUE_CACHE_MS)
             // Stessa sorgente e stesso ID: una playlist può avere "local/track/5" e "remote/track/5".
             val index = siblings.indexOfFirst { MediaId.parse(it.mediaId)?.let { s -> s.source == id.source && s.id == id.id } == true }
             if (index >= 0) return siblings to index
@@ -76,14 +79,14 @@ class LibraryTree(
     }
 
     /** Tutti i brani riproducibili sotto un contenitore, completi di streamUri. */
-    suspend fun playableIn(mediaId: String): List<LibraryNode> {
-        val nodes = children(mediaId)
+    suspend fun playableIn(mediaId: String, maxAgeMs: Long = CACHE_MS): List<LibraryNode> {
+        val nodes = children(mediaId, maxAgeMs)
         val tracks = nodes.filter { it.playable }
         if (tracks.isNotEmpty()) return tracks.map { resolve(it) }.filterNotNull()
         // Un artista contiene album e la sezione dei singoli: si scende di un livello.
         val insideArtist = MediaId.parse(mediaId)?.kind == "artist"
         return nodes.filter { it.kind == LibraryNode.Kind.ALBUM || (insideArtist && it.kind == LibraryNode.Kind.SECTION) }
-            .flatMap { album -> children(album.mediaId).filter { it.playable } }
+            .flatMap { album -> children(album.mediaId, maxAgeMs).filter { it.playable } }
             .mapNotNull { resolve(it) }
     }
 
@@ -122,5 +125,11 @@ class LibraryTree(
         const val SEARCH_WAIT_MS = 5_000L
 
         const val CACHE_MS = 2 * 60 * 1000L
+
+        /**
+         * Per la coda di un brano toccato basta l'elenco letto nell'ultima ora: è quello che si
+         * vede nella pagina. Un cambio fatto dall'app svuota comunque la cache ([invalidate]).
+         */
+        const val QUEUE_CACHE_MS = 60 * 60 * 1000L
     }
 }

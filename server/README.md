@@ -202,12 +202,37 @@ Serve che la musica stia in una **sottocartella** della cartella condivisa (es. 
 
 Da lì in poi, su un brano del server: ⋮ → **Elimina dal NAS**, oppure tieni premuto, selezionane altri e tocca il cestino rosso. Il file va in `Cestino BaldMusic` ed esce da raccolte, playlist e «mi piace», sul telefono e nel sito. Navidrome rilegge la musica subito se sei l'amministratore, altrimenti entro un'ora. Il cestino non si svuota da solo: quando sei sicuro, svuotalo da Esplora file.
 
+### 8. Fuori casa i brani ci mettono a partire
+
+Fuori casa il telefono raggiunge il NAS con Tailscale. Se i due non riescono a parlarsi **direttamente**, i dati passano da un server di Tailscale nel mezzo (un *relay*, «DERP»): funziona, ma è lento, e ogni brano ci mette secondi a partire.
+
+**Come capirlo.** Fuori casa, mentre il telefono suona un brano del NAS: sul NAS **Docker** → **Contenitore** → `tailscale` → **Terminale**, e scrivi `tailscale status`. Nella riga del telefono:
+- `direct 1.2.3.4:41641` → collegamento diretto: la lentezza è altrove (rete del telefono);
+- `relay "mil"` (o un'altra città) → passa dal relay: segui i due passi qui sotto.
+
+`tailscale netcheck`, nello stesso terminale, dice com'è la rete di casa: con `PortMapping:` vuoto il router non apre porte da solo.
+
+**Come rimediare.**
+1. Fissa la porta di Tailscale sul NAS. Nel progetto Docker, sotto `environment:` del contenitore `tailscale`, aggiungi:
+
+   ```yaml
+   TS_TAILSCALED_EXTRA_ARGS: "--port=41641"
+   ```
+
+   e ricrea il progetto (il file del repository [`docker-compose.nas.yml`](docker-compose.nas.yml) ce l'ha già). Senza, Tailscale sceglie una porta a caso a ogni avvio.
+2. Sul **router di casa** apri la porta **UDP 41641** verso il NAS (`192.168.1.13`, meglio con l'indirizzo fisso dato dal router). La voce si chiama *Port forwarding*, *Virtual server* o *NAT*. In alternativa attiva *UPnP* sul router: Tailscale apre la porta da solo.
+
+Poi rifai `tailscale status` col telefono fuori casa: la riga deve dire `direct`. Se il tuo operatore di casa usa la *CGNAT* (indirizzo pubblico condiviso, frequente con certe fibre e FWA) la porta non si può aprire: chiedi all'operatore un indirizzo IP pubblico, spesso è gratis.
+
+Dall'app il resoconto di **Segnala un problema** dice quanto si è aspettato: nel registro del lettore «coda nuova … (pronta in 0,4 s)» è il tempo dell'app, «atteso il server 3,2 s per «X»» quello della rete.
+
 ## Problemi comuni
 
 | Sintomo | Causa probabile |
 |---------|-----------------|
 | "Server non raggiungibile" | PC (o NAS) spento o in sospensione, oppure Tailscale spento sul telefono |
 | Sul NAS il dispositivo «nas» non compare in Tailscale | Chiave scaduta o già usata: creane un'altra, mettila nel progetto Docker e riavvialo; guarda i registri del contenitore `tailscale` in **Docker** → **Contenitori** |
+| Fuori casa ogni brano ci mette secondi a partire | Tailscale passa da un relay invece che diretto: [Fuori casa i brani ci mettono a partire](#8-fuori-casa-i-brani-ci-mettono-a-partire) |
 | "Wrong username or password" | Credenziali diverse da quelle create su <http://localhost:4533> |
 | La libreria è vuota | Cartella sbagliata in `MusicFolder`, oppure la scansione non è ancora finita |
 | Tanti album da un brano solo, decenni sbagliati | Tag dei file: segui [Sistemare i tag una volta per tutte](#sistemare-i-tag-una-volta-per-tutte) |
