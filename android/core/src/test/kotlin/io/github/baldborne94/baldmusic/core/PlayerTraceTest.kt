@@ -53,4 +53,18 @@ class PlayerTraceTest {
         assertNull(VoiceQuery.searchOf("me/playlist/x", null))
         assertNull(VoiceQuery.searchOf("me/playlist/x", "vasco"))
     }
+
+    @Test
+    fun `le attese del lettore dicono quanto si aspetta il server`() {
+        assertEquals("0,0 s", PlayerTrace.seconds(0))
+        assertEquals("0,8 s", PlayerTrace.seconds(780))
+        assertEquals("2,4 s", PlayerTrace.seconds(2_390))
+        assertEquals("10 s", PlayerTrace.seconds(9_960))
+        assertEquals("12 s", PlayerTrace.seconds(12_400))
+        // Un'attesa breve a metà brano non si annota; una richiesta nuova sì, sempre.
+        assertEquals(null, PlayerTrace.waited("Numb", 300, null))
+        assertEquals("atteso il server 1,2 s per «Numb»", PlayerTrace.waited("Numb", 1_200, null))
+        assertEquals("atteso il server 0,3 s per «Numb», suona 3,1 s dopo la richiesta", PlayerTrace.waited("Numb", 300, 3_100))
+    }
 }
+

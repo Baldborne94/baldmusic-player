@@ -71,4 +71,26 @@ class LibraryTreeTest {
         tree.children("local/album/7")
         assertEquals(2, src.calls)
     }
+
+    @Test
+    fun `un brano toccato suona l'elenco gia letto, senza richiederlo alla sorgente`() = runTest {
+        var now = 0L
+        val tree = LibraryTree({ listOf(src) }, clock = { now })
+        val third = tree.children("local/album/7")[2]
+        assertEquals(1, src.calls)
+        // Dieci minuti sulla pagina: la pagina si rilegge (cache di 2 minuti), la coda no.
+        now = 10 * 60 * 1000L
+        val (queue, start) = tree.queueFor(third.mediaId)
+        assertEquals(4, queue.size)
+        assertEquals(2, start)
+        assertEquals(1, src.calls)
+        tree.queueFor("local/album/7")
+        assertEquals(1, src.calls)
+        tree.children("local/album/7")
+        assertEquals(2, src.calls)
+        // Dopo un'ora si richiede.
+        now += LibraryTree.QUEUE_CACHE_MS
+        tree.queueFor(third.mediaId)
+        assertEquals(3, src.calls)
+    }
 }

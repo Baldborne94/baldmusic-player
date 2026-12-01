@@ -104,6 +104,11 @@ class PlaybackService : MediaLibraryService() {
     /** Cosa hai già sentito o saltato nella raccolta che stai ascoltando ([ListeningSession]). */
     private var listening = ListeningSession()
 
+    /** Quando è arrivata l'ultima richiesta di suonare qualcosa, finché non suona ([PlayerTrace.waited]). */
+    @Volatile private var requestedAt: Long? = null
+    /** Da quando il lettore aspetta i dati del brano (`STATE_BUFFERING`). */
+    private var bufferingSince: Long? = null
+
     /** I brani suonati prima di quello in corso, il più recente in fondo: per «precedente» ([GoBack]). */
     private val history = ArrayDeque<MediaItem>()
     private var lastItem: MediaItem? = null
@@ -346,6 +351,21 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // Quanto si aspetta il server: nel registro, per capire perché un brano ci mette a partire.
+            val now = android.os.SystemClock.elapsedRealtime()
+            when (playbackState) {
+                Player.STATE_BUFFERING -> if (bufferingSince == null) bufferingSince = now
+                Player.STATE_READY -> {
+                    val since = bufferingSince
+                    val asked = requestedAt
+                    bufferingSince = null
+                    requestedAt = null
+                    if (since != null) {
+                        PlayerTrace.waited(player.currentMediaItem.label(), now - since, asked?.let { now - it })?.let { trace(it) }
+                    }
+                }
+                else -> bufferingSince = null
+            }
             // Finita la coda col timer "a fine brano": è già fermo, il timer non deve restare armato.
             if (playbackState == Player.STATE_ENDED && app.sleepTimer.value == BaldMusicApp.SLEEP_END_OF_TRACK) app.sleepTimer.value = null
         }
@@ -380,6 +400,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             // Un brano che non parte non chiude l'app, ma va nel resoconto di "Segnala un problema".
             val item = player.currentMediaItem
+            requestedAt = null
+            bufferingSince = null
             trace("errore ${error.errorCodeName} su «${item.label()}»")
             app.problems.note(
                 "Riproduzione: ${error.errorCodeName} ${error.message.orEmpty()} ${error.cause?.let { "(${it.javaClass.simpleName}: ${it.message})" }.orEmpty()} " +
@@ -853,13 +875,17 @@ class PlaybackService : MediaLibraryService() {
             } ?: "${mediaItems.size} brani"
             // Anche all'arrivo: una richiesta a voce che poi non suona niente si vede lo stesso.
             trace("richiesta da ${caller(controller)}: $asked")
+            val arrived = android.os.SystemClock.elapsedRealtime()
+            requestedAt = arrived
             val result = try {
                 itemsFor(mediaItems, startIndex, startPositionMs)
             } catch (e: Exception) {
+                requestedAt = null
                 trace("richiesta non riuscita: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
                 throw e
             }
             if (result.mediaItems.isEmpty()) {
+                requestedAt = null
                 trace("niente da suonare per $asked")
                 // Niente trovato: la coda di prima resta com'era (prima si svuotava, e Android Auto
                 // restava fermo su una schermata vuota) e l'auto dice cosa non ha trovato.
@@ -871,7 +897,8 @@ class PlaybackService : MediaLibraryService() {
                 session.sendError(SessionError(SessionError.ERROR_BAD_VALUE, if (direct) io.github.baldborne94.baldmusic.core.library.PlayGuard.MISSING else VoiceQuery.notFound(search)))
                 throw UnsupportedOperationException("Niente da suonare per $asked")
             }
-            trace("coda nuova da ${caller(controller)}: $asked → ${result.mediaItems.size} brani, dal ${result.startIndex + 1}")
+            val ready = PlayerTrace.seconds(android.os.SystemClock.elapsedRealtime() - arrived)
+            trace("coda nuova da ${caller(controller)}: $asked → ${result.mediaItems.size} brani, dal ${result.startIndex + 1} (pronta in $ready)")
             result
         }
 

@@ -41,6 +41,9 @@ services:
       TS_HOSTNAME: nas
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "false"
+      # Porta fissa: aperta sul router (UDP 41641 verso il NAS), il telefono fuori casa si collega
+      # diretto invece che dal relay di Tailscale, e i brani partono subito (README, punto 8).
+      TS_TAILSCALED_EXTRA_ARGS: "--port=41641"
       # Come «tailscale serve --bg 4533» sul PC: https verso Navidrome.
       TS_SERVE_CONFIG: /config/serve.json
     volumes:
