@@ -47,6 +47,7 @@ import io.github.baldborne94.baldmusic.core.library.SleepTimer
 import io.github.baldborne94.baldmusic.core.library.UserLibrary
 import io.github.baldborne94.baldmusic.core.library.VoiceQuery
 import io.github.baldborne94.baldmusic.core.diagnostics.PlayerTrace
+import io.github.baldborne94.baldmusic.core.library.NextUp
 import io.github.baldborne94.baldmusic.core.podcast.PodcastSource
 import io.github.baldborne94.baldmusic.ui.MainActivity
 import io.github.baldborne94.baldmusic.widget.PlayerWidget
@@ -127,6 +128,9 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        // L'inizio del brano dopo si scarica mentre suona questo: con ⏭ parte subito anche
+        // fuori casa, dove il NAS faceva aspettare 2–4 s a ogni salto ([NextUp]).
+        player.setPreloadConfiguration(ExoPlayer.PreloadConfiguration(NextUp.PRELOAD_MS * 1000))
         crossfade = CrossfadeController(
             this, player, mediaSources, musicAttributes, scope,
             seconds = { app.settings.crossfade.value },
@@ -332,6 +336,7 @@ class PlaybackService : MediaLibraryService() {
             }
             applyVolume()
             saveLast()
+            warmNextCover()
             startScrobble(mediaItem)
             startListen(mediaItem)
             updateLikeButton()
@@ -665,6 +670,22 @@ class PlaybackService : MediaLibraryService() {
     /** Chi ha mandato il comando che si sta eseguendo (Android Auto, la notifica, l'app…). */
     private fun caller(controller: MediaSession.ControllerInfo? = null): String =
         PlayerTrace.who((controller ?: if (::session.isInitialized) session.controllerForCurrentRequest else null)?.packageName, packageName)
+
+    /**
+     * La copertina del brano dopo, preparata in sottofondo ([NextUp.coverToWarm]): con ⏭
+     * notifica, orologio e auto la mostrano subito invece di aspettare il NAS.
+     */
+    private fun warmNextCover() {
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it) } ?: return
+        val uri = NextUp.coverToWarm(
+            player.currentMediaItem?.mediaMetadata?.artworkUri?.toString(),
+            next.mediaMetadata.artworkUri?.toString(),
+            "$packageName.artwork",
+        ) ?: return
+        scope.launch(Dispatchers.IO) {
+            runCatching { contentResolver.openFileDescriptor(android.net.Uri.parse(uri), "r")?.close() }
+        }
+    }
 
     private fun MediaItem?.label(): String = this?.mediaMetadata?.title?.toString()?.take(60) ?: "?"
 
