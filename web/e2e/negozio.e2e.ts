@@ -1,6 +1,12 @@
 import type { Song } from "../src/lib/subsonic";
 import { fileSong } from "../src/test/fakeNavidrome";
-import { expect, test } from "./fixtures";
+import { expect as base, test } from "./fixtures";
+
+// WebGL senza scheda video (SwiftShader) è lento, e più lento ancora con più prove insieme su
+// un server con pochi processori, come quello di GitHub: lì un fotogramma può metterci mezzo
+// secondo, e il negozio (che a ogni fotogramma fa al massimo 50 ms di passi) cammina e mostra
+// le etichette più piano. Le prove del negozio vanno una dopo l'altra, con più tempo.
+const expect = base.configure({ timeout: 20_000 });
 
 // Il Negozio in 3D: si prova quello che fa (corsie, disco sotto il mirino, prenderlo, suonarlo),
 // con la tastiera; il disegno lo fa WebGL e qui si controlla solo che parta senza errori.
@@ -46,6 +52,8 @@ function silence(): Buffer {
 }
 
 test.describe("Negozio", () => {
+  test.describe.configure({ mode: "default", timeout: 120_000 });
+
   test.beforeEach(async ({ page }) => {
     const cors = { "access-control-allow-origin": "*" };
     await page.route("**/rest/stream**", (route) => route.fulfill({ status: 200, contentType: "audio/wav", headers: cors, body: silence() }));
