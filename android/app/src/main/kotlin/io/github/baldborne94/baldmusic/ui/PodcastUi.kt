@@ -115,7 +115,7 @@ fun PodcastSection() {
             val stored by podcasts.stored.collectAsState()
             val count = stored.size
             val bytes = remember(stored) { stored.values.sum() }
-            Text("Puntate sul telefono", fontWeight = FontWeight.SemiBold)
+            Text("Puntate scaricate", fontWeight = FontWeight.SemiBold)
             Text(
                 "Le ultime puntate non ascoltate di ogni podcast si scaricano da sole col Wi‑Fi, così le senti anche senza rete. " +
                     "Quelle ascoltate si tolgono da sole; un'altra puntata la scarichi dal suo menu ⋮.",
@@ -130,8 +130,8 @@ fun PodcastSection() {
             Text(
                 when {
                     downloading.isNotEmpty() -> "Scarico ${if (downloading.size == 1) "una puntata" else "${downloading.size} puntate"}…"
-                    count == 0 -> "Nessuna puntata sul telefono."
-                    else -> "${if (count == 1) "1 puntata" else "$count puntate"} sul telefono, ${android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)}."
+                    count == 0 -> "Nessuna puntata scaricata."
+                    else -> "${if (count == 1) "1 puntata" else "$count puntate"} scaricate, ${android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)}."
                 },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,

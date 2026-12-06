@@ -504,9 +504,9 @@ private fun DownloadButton(status: ServerDownloads.Status, title: String, ask: B
     val accent = Accent
     val muted = TextMuted
     val description = when (status.state) {
-        ServerDownloads.Status.State.NONE -> "Scarica sul telefono"
+        ServerDownloads.Status.State.NONE -> "Scarica"
         ServerDownloads.Status.State.DOWNLOADING -> "Sto scaricando: ${status.done} di ${status.total}"
-        ServerDownloads.Status.State.DONE -> "Scaricata sul telefono"
+        ServerDownloads.Status.State.DONE -> "Scaricata"
     }
     IconButton(onClick = {
         when {

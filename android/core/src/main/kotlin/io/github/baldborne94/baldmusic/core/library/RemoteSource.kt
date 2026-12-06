@@ -29,6 +29,8 @@ class RemoteSource(
      * spento) le raccolte restano in «Raccolte» invece di una pagina vuota.
      */
     private val savedCollections: SavedCollections = SavedCollections.NONE,
+    /** Quanto aspettare il server per un album o una playlist scaricati prima di aprirli dal telefono. */
+    private val offlineWaitMs: Long = OFFLINE_WAIT_MS,
 ) : MusicSource {
 
     /** L'ultimo elenco delle raccolte del server, salvato sul telefono (per server e utente). */
@@ -52,7 +54,7 @@ class RemoteSource(
 
     override suspend fun sections() = listOfNotNull(
         // Per prima: in macchina senza rete è l'unica che si apre.
-        section(DOWNLOADED, "Scaricati sul telefono", grid = true).takeIf { offline().sets.isNotEmpty() },
+        section(DOWNLOADED, "Scaricati", grid = true).takeIf { offline().sets.isNotEmpty() },
         section(RECENT, "Aggiunti di recente", grid = true),
         section(ALBUMS, "Album", grid = true),
         section(ARTISTS, "Artisti"),
@@ -87,7 +89,7 @@ class RemoteSource(
             val songs = if (id.id == null) client.randomSongs(100).also { lastRandom = it } else lastRandom
             songs.map { songNode(it, stableRandomId()) }
         }
-        ALBUM -> {
+        ALBUM -> serverOrPhone(id) {
             val album = client.album(requireNotNull(id.id))
             // Su più dischi: "Disco 1", "Disco 2" (col titolo del disco se Navidrome lo sa).
             val multiDisc = album.song.mapNotNull { it.discNumber?.takeIf { d -> d > 0 } }.distinct().size > 1
@@ -118,12 +120,37 @@ class RemoteSource(
         }
         ARTIST_SINGLES -> looseSongs(client.artist(requireNotNull(id.id)).album.filterNot { it.isReal })
             .map { songNode(it, id.copy(parent = null)) }
-        PLAYLIST -> client.playlist(requireNotNull(id.id)).entry.map { songNode(it, id.copy(parent = null)) }
+        PLAYLIST -> serverOrPhone(id) { client.playlist(requireNotNull(id.id)).entry.map { songNode(it, id.copy(parent = null)) } }
         // Senza rete: dall'elenco sul telefono.
         DOWNLOADED -> offline().sets.map(::downloadedNode)
         DOWNLOADED_SET -> offline().set(requireNotNull(id.id))?.songs.orEmpty().map { songNode(it, id.copy(parent = null)) }
         else -> emptyList()
     }
+
+    /**
+     * Un album o una playlist (anche una raccolta): dal server, ma se li hai scaricati e il server
+     * non risponde entro [offlineWaitMs] (fuori rete, Tailscale spento) i brani che sono sul
+     * telefono. Prima si aprivano solo da «Scaricati sul telefono»: dalle Raccolte, senza rete,
+     * la pagina restava vuota (resoconto dell'utente). La lettura lenta finisce per conto suo.
+     */
+    private suspend fun serverOrPhone(id: MediaId, read: suspend () -> List<LibraryNode>): List<LibraryNode> {
+        val container = MediaId(KEY, id.kind, id.id).toString()
+        val set = offline().sets.firstOrNull { it.container == container } ?: return read()
+        val fromServer = try {
+            val job = background.async { read() }
+            withTimeoutOrNull(offlineWaitMs) { job.await() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (fromServer != null) return fromServer
+        reachable = false
+        return onPhone(set).map { songNode(it, id.copy(parent = null)) }
+    }
+
+    /** I brani di uno scaricato che sono davvero sul telefono (uno a metà ha solo quelli già arrivati). */
+    private fun onPhone(set: DownloadedSet) = set.songs.filter { fileOf(it.id) != null }
 
     /** L'ultimo elenco delle raccolte letto dal server (anche in una volta prima): senza rete si mostra questo. */
     @Volatile var lastCollections: List<LibraryNode> = savedCollections.load().orEmpty().let(::collectionNodes)
@@ -155,7 +182,11 @@ class RemoteSource(
 
     private fun collectionNodes(list: List<Playlist>) = list
         .sortedBy { ArtistNames.sortKey(it.name) }
-        .map { playlistNode(it).copy(subtitle = "Raccolta · ${count(it.songCount ?: 0)}") }
+        .map { playlistNode(it).copy(subtitle = "Raccolta · ${count(it.songCount ?: 0)}" + onPhoneMark(it.id)) }
+
+    /** «· scaricata» accanto a una playlist o raccolta scaricata: si apre anche senza rete. */
+    private fun onPhoneMark(playlistId: String) =
+        if (offline().has(MediaId(KEY, PLAYLIST, playlistId).toString())) " · $DOWNLOADED_MARK" else ""
 
     /**
      * Cosa dire sopra le raccolte quando il server non risponde (null = risponde, o non si sa).
@@ -266,7 +297,7 @@ class RemoteSource(
         mediaId = MediaId(KEY, PLAYLIST, p.id).toString(),
         title = p.name,
         kind = Kind.PLAYLIST,
-        subtitle = p.songCount?.let { if (it == 1) "1 brano" else "$it brani" },
+        subtitle = p.songCount?.let { (if (it == 1) "1 brano" else "$it brani") + onPhoneMark(p.id) },
         artwork = p.coverArt?.let { "$KEY/$it" },
     )
 
@@ -296,7 +327,16 @@ class RemoteSource(
         const val KEY = "remote"
 
         /** Il server non risponde e ci sono le raccolte dell'ultima volta. */
-        const val OFFLINE_SAVED = "Il NAS non risponde: accendi Tailscale. Qui sotto le raccolte dell'ultima volta, si aprono quando torna."
+        const val OFFLINE_SAVED = "Il NAS non risponde: accendi Tailscale. Qui sotto le raccolte dell'ultima volta: quelle scaricate si ascoltano anche adesso, le altre quando torna."
+
+        /**
+         * Il segno di una playlist o raccolta scaricata. Generico (scelta dell'utente: «non
+         * scrivere sul telefono, qualcosa per qualunque dispositivo»: anche il tablet).
+         */
+        const val DOWNLOADED_MARK = "scaricata"
+
+        /** Quanto aspettare il server per uno scaricato: poi si apre dal telefono. */
+        const val OFFLINE_WAIT_MS = 3_000L
 
         /** Il server non risponde e non si sa ancora quali raccolte ha. */
         const val OFFLINE = "Il NAS non risponde: accendi Tailscale per vedere le sue raccolte."
