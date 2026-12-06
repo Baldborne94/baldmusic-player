@@ -54,7 +54,7 @@ import io.github.baldborne94.baldmusic.core.library.sortedByKey
 import io.github.baldborne94.baldmusic.core.podcast.PodcastSource
 import io.github.baldborne94.baldmusic.playback.group
 
-private enum class Filter(val label: String) { COLLECTION("Raccolte"), PLAYLIST("Playlist"), ALBUM("Album"), ARTIST("Artisti"), PODCAST("Podcast") }
+private enum class Filter(val label: String) { COLLECTION("Raccolte"), PLAYLIST("Playlist"), ALBUM("Album"), ARTIST("Artisti"), PODCAST("Podcast"), DOWNLOADED("Scaricati") }
 
 @Composable
 fun LibraryScreen(vm: PlayerViewModel) {
@@ -75,6 +75,9 @@ fun LibraryScreen(vm: PlayerViewModel) {
     val (artists) = if (filter == Filter.ARTIST) rememberChildren(vm, "${LocalCatalog.KEY}/${LocalCatalog.ARTISTS}") else (null to null)
     val (podcastShows) = if (filter == Filter.PODCAST) rememberChildren(vm, PodcastSource.KEY) else (null to null)
     val (serverPlaylists) = if (hasServer) rememberChildren(vm, "${RemoteSource.KEY}/${RemoteSource.PLAYLISTS}") else (null to null)
+    // Album, playlist e raccolte del server scaricati: si aprono anche senza rete (non chiedono niente al server).
+    val (downloaded) = if (hasServer) rememberChildren(vm, "${RemoteSource.KEY}/${RemoteSource.DOWNLOADED}") else (null to null)
+    val hasDownloads = !downloaded.isNullOrEmpty()
     val phoneFolders by vm.phoneFolders.collectAsStateWithLifecycle()
     val deletedFolders = remember(lib, phoneFolders) { lib.deletedFolders(phoneFolders) }
 
@@ -82,7 +85,7 @@ fun LibraryScreen(vm: PlayerViewModel) {
     // «Il NAS non risponde: accendi Tailscale»: un avviso in cima, non una raccolta.
     val offline = remember(collections) { collections?.firstOrNull { it.mediaId == SERVER_OFFLINE } }
     val shownCollections = remember(collections) { collections?.filterNot { it.mediaId == SERVER_OFFLINE } }
-    val items: List<MediaItem> = remember(filter, alphabetical, shownCollections, playlists, recent, albums, artists, serverPlaylists, podcastShows) {
+    val items: List<MediaItem> = remember(filter, alphabetical, shownCollections, playlists, recent, albums, artists, serverPlaylists, podcastShows, downloaded) {
         when (filter) {
             null -> (shownCollections.orEmpty() + playlists.orEmpty() + recent.orEmpty()).distinctBy { it.mediaId }
             Filter.COLLECTION -> shownCollections.orEmpty()
@@ -90,6 +93,7 @@ fun LibraryScreen(vm: PlayerViewModel) {
             Filter.ALBUM -> albums.orEmpty()
             Filter.ARTIST -> artists.orEmpty()
             Filter.PODCAST -> podcastShows.orEmpty()
+            Filter.DOWNLOADED -> downloaded.orEmpty()
         }.let { if (alphabetical) it.sortedByKey { i -> ArtistNames.sortKey(i.title()) } else it }
     }
 
@@ -123,7 +127,7 @@ fun LibraryScreen(vm: PlayerViewModel) {
                             }
                         }
                     }
-                    items(Filter.entries.filter { (filter == null || it == filter) && (it != Filter.PODCAST || hasPodcasts) }) { f ->
+                    items(Filter.entries.filter { (filter == null || it == filter) && (it != Filter.PODCAST || hasPodcasts) && (it != Filter.DOWNLOADED || hasDownloads) }) { f ->
                         Chip(f.label, selected = filter == f) { filter = if (filter == f) null else f }
                     }
                 }

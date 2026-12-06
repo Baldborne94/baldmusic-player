@@ -7,10 +7,16 @@ import io.github.baldborne94.baldmusic.core.library.ServerDownloads
 import io.github.baldborne94.baldmusic.core.subsonic.Credentials
 import io.github.baldborne94.baldmusic.core.subsonic.Song
 import io.github.baldborne94.baldmusic.core.subsonic.SubsonicClient
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -67,5 +73,70 @@ class ServerDownloadsTest {
     fun `senza niente scaricato la sezione non c'e`() = runTest {
         val client = SubsonicClient(Credentials.create("http://127.0.0.1:9", "u", "p", "s"), OkHttpClient())
         assertFalse(RemoteSource(client).sections().any { it.title == "Scaricati sul telefono" })
+    }
+
+    @Test
+    fun `senza rete una raccolta o un album scaricati si aprono anche dalle Raccolte`() = runTest {
+        // Server spento: la raccolta (remote/playlist/p9) si apre coi brani che sono sul telefono.
+        val client = SubsonicClient(Credentials.create("http://127.0.0.1:9", "u", "p", "s"), OkHttpClient())
+        val d = ServerDownloads().with(album).with(playlist)
+        val onPhone = setOf("s1", "s2")
+        val source = RemoteSource(client, offline = { d }, fileOf = { id -> "file:///musica/$id.audio".takeIf { id in onPhone } })
+        val tracks = source.children(MediaId.parse("remote/playlist/p9")!!)
+        // s3 non è ancora arrivato sul telefono: senza rete non si suonerebbe.
+        assertEquals(listOf("Brano s2"), tracks.map { it.title })
+        assertEquals("remote/track/s2|remote/playlist/p9", tracks.single().mediaId)
+        assertEquals("file:///musica/s2.audio", tracks.single().streamUri)
+        assertEquals(listOf("Brano s1", "Brano s2"), source.children(MediaId.parse("remote/album/al-1")!!).map { it.title })
+        // Una playlist non scaricata, senza rete, resta un errore (la pagina lo dice).
+        assertFailsWith<Exception> { source.children(MediaId.parse("remote/playlist/altra")!!) }
+    }
+
+    @Test
+    fun `un server che non risponde non fa aspettare uno scaricato`() = runBlocking {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                Thread.sleep(2_000)
+                return MockResponse.Builder().body("""{"subsonic-response":{"status":"ok","playlist":{"id":"p9","name":"Corsa","entry":[]}}}""").build()
+            }
+        }
+        server.start()
+        try {
+            val client = SubsonicClient(Credentials.create(server.url("/").toString(), "u", "p", "s"), OkHttpClient())
+            val d = ServerDownloads().with(playlist)
+            val source = RemoteSource(client, offline = { d }, fileOf = { id -> "file:///musica/$id.audio" }, offlineWaitMs = 200)
+            val started = System.nanoTime()
+            val tracks = source.children(MediaId.parse("remote/playlist/p9")!!)
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 1_500)
+            assertEquals(listOf("Brano s2", "Brano s3"), tracks.map { it.title })
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `col server acceso vale l'elenco del server, e lo scaricato ha il segno sul telefono`() = runBlocking {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = when (request.url.encodedPath.substringAfterLast('/')) {
+                    "getPlaylist" -> """"playlist":{"id":"p9","name":"Corsa","entry":[{"id":"s2","title":"Brano s2"},{"id":"s7","title":"Nuovo"}]}"""
+                    else -> """"playlists":{"playlist":[{"id":"p9","name":"Corsa","songCount":2,"comment":"Raccolta della cartella «Corsa» · BaldMusic"},{"id":"p1","name":"Altra","songCount":3}]}"""
+                }
+                return MockResponse.Builder().body("""{"subsonic-response":{"status":"ok",$body}}""").build()
+            }
+        }
+        server.start()
+        try {
+            val client = SubsonicClient(Credentials.create(server.url("/").toString(), "u", "p", "s"), OkHttpClient())
+            val d = ServerDownloads().with(playlist)
+            val source = RemoteSource(client, offline = { d }, fileOf = { id -> "file:///musica/$id.audio".takeIf { id == "s2" } })
+            assertEquals(listOf("Brano s2", "Nuovo"), source.children(MediaId.parse("remote/playlist/p9")!!).map { it.title })
+            assertEquals(listOf("Raccolta · 2 brani · sul telefono"), source.collections().map { it.subtitle })
+            assertEquals(listOf("3 brani"), source.children(MediaId.parse("remote/playlists")!!).map { it.subtitle })
+        } finally {
+            server.close()
+        }
     }
 }

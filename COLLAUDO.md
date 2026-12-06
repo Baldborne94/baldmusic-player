@@ -29,6 +29,7 @@ Ogni caso: cosa fare → cosa deve succedere. Se qualcosa non torna, annota il n
 
 | # | Cosa fare | Cosa deve succedere |
 |---|-----------|---------------------|
+| A-0i | Scarica col tasto ⬇ una raccolta del NAS e un album; quando il cerchio è pieno, modalità aereo (o Tailscale spento) e riapri l'app | In Libreria → Raccolte la raccolta ha «· sul telefono» e si apre (entro 3 s) coi suoi brani, che suonano; in Libreria c'è il filtro «Scaricati» con la raccolta e l'album, anche loro apribili e suonabili. Una raccolta non scaricata dice che il NAS non risponde |
 | T-1 | Prima apertura dopo l'installazione | Chiede il permesso della musica; dopo «Consenti» compaiono raccolte e brani |
 | T-2 | Libreria → Raccolte | Una raccolta per ogni cartella dentro `Music` (Disney Italia, Movie Soundtracks…), nell'ordine in cui sono arrivati i file |
 | T-3 | Copia un file nuovo in una cartella-raccolta, riapri l'app | Il brano è in fondo a quella raccolta, da solo |
