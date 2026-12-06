@@ -580,10 +580,10 @@ private fun ServerDownloadsSetting(vm: PlayerViewModel) {
     Text("Scaricati dal server", fontWeight = FontWeight.SemiBold)
     Text(
         if (downloads.sets.isEmpty()) {
-            "Da un album, una playlist o una raccolta del server: il tasto ⬇ accanto al play. Si ascoltano anche senza rete (Server → «Scaricati sul telefono», anche in macchina), nella qualità originale."
+            "Da un album, una playlist o una raccolta del server: il tasto ⬇ accanto al play. Si ascoltano anche senza rete (Libreria → «Scaricati», anche in macchina), nella qualità originale."
         } else {
             val songs = downloads.songIds.size
-            "${downloads.sets.size} tra album e playlist · ${present.count { it in downloads.songIds }} di $songs brani sul telefono" + (megabytes?.let { " · $it MB" } ?: "")
+            "${downloads.sets.size} tra album e playlist · ${present.count { it in downloads.songIds }} di $songs brani scaricati" + (megabytes?.let { " · $it MB" } ?: "")
         },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,

@@ -8,8 +8,8 @@ package io.github.baldborne94.baldmusic.core.podcast
 object EpisodeActions {
 
     enum class Action(val label: String) {
-        DOWNLOAD("Scarica sul telefono"),
-        REMOVE_DOWNLOAD("Togli dal telefono"),
+        DOWNLOAD("Scarica"),
+        REMOVE_DOWNLOAD("Togli dagli scaricati"),
         MARK_FINISHED("Segna come ascoltata"),
         MARK_UNFINISHED("Segna come da ascoltare"),
         INFO("Informazioni sulla puntata"),

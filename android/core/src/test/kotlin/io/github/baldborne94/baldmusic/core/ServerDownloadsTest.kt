@@ -57,7 +57,7 @@ class ServerDownloadsTest {
         val d = ServerDownloads().with(album)
         val source = RemoteSource(client, offline = { d }, fileOf = { id -> "file:///musica/$id.audio".takeIf { id == "s1" } })
         val section = source.sections().first()
-        assertEquals("Scaricati sul telefono", section.title)
+        assertEquals("Scaricati", section.title)
         val sets = source.children(MediaId.parse(section.mediaId)!!)
         assertEquals(listOf("A Night at the Opera"), sets.map { it.title })
         assertEquals("Queen · 2 brani", sets.single().subtitle)
@@ -72,7 +72,7 @@ class ServerDownloadsTest {
     @Test
     fun `senza niente scaricato la sezione non c'e`() = runTest {
         val client = SubsonicClient(Credentials.create("http://127.0.0.1:9", "u", "p", "s"), OkHttpClient())
-        assertFalse(RemoteSource(client).sections().any { it.title == "Scaricati sul telefono" })
+        assertFalse(RemoteSource(client).sections().any { it.title == "Scaricati" })
     }
 
     @Test
@@ -116,7 +116,7 @@ class ServerDownloadsTest {
     }
 
     @Test
-    fun `col server acceso vale l'elenco del server, e lo scaricato ha il segno sul telefono`() = runBlocking {
+    fun `col server acceso vale l'elenco del server, e lo scaricato ha il suo segno`() = runBlocking {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -133,7 +133,7 @@ class ServerDownloadsTest {
             val d = ServerDownloads().with(playlist)
             val source = RemoteSource(client, offline = { d }, fileOf = { id -> "file:///musica/$id.audio".takeIf { id == "s2" } })
             assertEquals(listOf("Brano s2", "Nuovo"), source.children(MediaId.parse("remote/playlist/p9")!!).map { it.title })
-            assertEquals(listOf("Raccolta · 2 brani · sul telefono"), source.collections().map { it.subtitle })
+            assertEquals(listOf("Raccolta · 2 brani · scaricata"), source.collections().map { it.subtitle })
             assertEquals(listOf("3 brani"), source.children(MediaId.parse("remote/playlists")!!).map { it.subtitle })
         } finally {
             server.close()

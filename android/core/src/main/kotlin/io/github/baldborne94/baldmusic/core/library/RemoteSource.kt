@@ -54,7 +54,7 @@ class RemoteSource(
 
     override suspend fun sections() = listOfNotNull(
         // Per prima: in macchina senza rete è l'unica che si apre.
-        section(DOWNLOADED, "Scaricati sul telefono", grid = true).takeIf { offline().sets.isNotEmpty() },
+        section(DOWNLOADED, "Scaricati", grid = true).takeIf { offline().sets.isNotEmpty() },
         section(RECENT, "Aggiunti di recente", grid = true),
         section(ALBUMS, "Album", grid = true),
         section(ARTISTS, "Artisti"),
@@ -184,9 +184,9 @@ class RemoteSource(
         .sortedBy { ArtistNames.sortKey(it.name) }
         .map { playlistNode(it).copy(subtitle = "Raccolta · ${count(it.songCount ?: 0)}" + onPhoneMark(it.id)) }
 
-    /** «· sul telefono» accanto a una playlist o raccolta scaricata: si apre anche senza rete. */
+    /** «· scaricata» accanto a una playlist o raccolta scaricata: si apre anche senza rete. */
     private fun onPhoneMark(playlistId: String) =
-        if (offline().has(MediaId(KEY, PLAYLIST, playlistId).toString())) " · $ON_PHONE" else ""
+        if (offline().has(MediaId(KEY, PLAYLIST, playlistId).toString())) " · $DOWNLOADED_MARK" else ""
 
     /**
      * Cosa dire sopra le raccolte quando il server non risponde (null = risponde, o non si sa).
@@ -327,10 +327,13 @@ class RemoteSource(
         const val KEY = "remote"
 
         /** Il server non risponde e ci sono le raccolte dell'ultima volta. */
-        const val OFFLINE_SAVED = "Il NAS non risponde: accendi Tailscale. Qui sotto le raccolte dell'ultima volta: quelle scaricate (sul telefono) si ascoltano anche adesso, le altre quando torna."
+        const val OFFLINE_SAVED = "Il NAS non risponde: accendi Tailscale. Qui sotto le raccolte dell'ultima volta: quelle scaricate si ascoltano anche adesso, le altre quando torna."
 
-        /** Il segno di un album, una playlist o una raccolta scaricati. */
-        const val ON_PHONE = "sul telefono"
+        /**
+         * Il segno di una playlist o raccolta scaricata. Generico (scelta dell'utente: «non
+         * scrivere sul telefono, qualcosa per qualunque dispositivo»: anche il tablet).
+         */
+        const val DOWNLOADED_MARK = "scaricata"
 
         /** Quanto aspettare il server per uno scaricato: poi si apre dal telefono. */
         const val OFFLINE_WAIT_MS = 3_000L
