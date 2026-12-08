@@ -22,8 +22,9 @@ import io.github.baldborne94.baldmusic.diagnostics.Problems
 import io.github.baldborne94.baldmusic.library.LocalSource
 import io.github.baldborne94.baldmusic.update.Updater
 import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.baldborne94.baldmusic.core.subsonic.Http
+import io.github.baldborne94.baldmusic.core.subsonic.NetworkWatch
 import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 /** Gli oggetti condivisi da interfaccia, servizio di riproduzione e provider delle copertine. */
 class BaldMusicApp : Application() {
@@ -37,11 +38,28 @@ class BaldMusicApp : Application() {
     lateinit var personal: PersonalSource
         private set
 
-    val http: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
+    /** Con ping e connessioni buttate a ogni cambio di rete: il NAS non resta «bloccato» ([Http]). */
+    val http: OkHttpClient by lazy { Http.client() }
+
+    private val networkWatch = NetworkWatch()
+
+    /**
+     * Wi‑Fi di casa → dati (o il contrario), Tailscale che si ricollega: le connessioni al NAS
+     * tenute da parte non funzionano più e la richiesta dopo ci restava appesa. Si buttano, e
+     * la prossima richiesta ne apre una nuova ([NetworkWatch]).
+     */
+    private fun watchNetwork() {
+        val connectivity = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) = networkChanged(network.networkHandle)
+                override fun onLost(network: android.net.Network) = networkChanged(null)
+            })
+        }
+    }
+
+    private fun networkChanged(handle: Long?) {
+        if (networkWatch.changed(handle)) http.connectionPool.evictAll()
     }
 
     /** Chiusure improvvise e problemi annotati, per "Segnala un problema". */
@@ -88,6 +106,7 @@ class BaldMusicApp : Application() {
         super.onCreate()
         // Per primo: se qualcosa chiude l'app, il resoconto si salva ("Segnala un problema").
         problems.install()
+        watchNetwork()
         settings = Settings(this)
         // Tag letti dai file: si ricarica la libreria, come quando cambiano le impostazioni.
         local = LocalSource(
