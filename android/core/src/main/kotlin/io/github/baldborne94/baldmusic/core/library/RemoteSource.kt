@@ -31,6 +31,14 @@ class RemoteSource(
     private val savedCollections: SavedCollections = SavedCollections.NONE,
     /** Quanto aspettare il server per un album o una playlist scaricati prima di aprirli dal telefono. */
     private val offlineWaitMs: Long = OFFLINE_WAIT_MS,
+    /**
+     * Il server risponde di nuovo dopo essere sembrato spento: le pagine vanno rilette, così
+     * l'avviso «Il NAS non risponde» sparisce da solo. Prima restava finché qualcos'altro non
+     * faceva rileggere la libreria (resoconto dell'utente: «come mai appare sempre?»): bastava
+     * un NAS lento ad aprire l'app (dischi che si svegliano, Tailscale che si ricollega) perché
+     * le raccolte arrivassero dopo i 5 s, a pagina già disegnata con l'avviso.
+     */
+    private val onBack: () -> Unit = {},
 ) : MusicSource {
 
     /** L'ultimo elenco delle raccolte del server, salvato sul telefono (per server e utente). */
@@ -173,10 +181,12 @@ class RemoteSource(
             reachable = false
             throw e
         }
+        val wasDown = reachable == false
         reachable = true
         val nodes = collectionNodes(found)
         if (nodes != lastCollections) runCatching { savedCollections.save(found) }
         lastCollections = nodes
+        if (wasDown) onBack()
         return nodes
     }
 
