@@ -464,4 +464,32 @@ class RemoteSourceTest {
     fun `contenitore sconosciuto e vuoto`() = runTest {
         assertEquals(emptyList(), source.children(id("boh")))
     }
+
+    @Test
+    fun `quando il NAS risponde di nuovo l'avviso sparisce da solo`() = kotlinx.coroutines.runBlocking {
+        // Il NAS lento ad aprire l'app (dischi che si svegliano): le raccolte arrivano dopo l'attesa.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                gate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                return MockResponse.Builder().body("""{"subsonic-response":{"status":"ok",$withCollections}}""").build()
+            }
+        }
+        val back = java.util.concurrent.CountDownLatch(1)
+        var calls = 0
+        val slow = RemoteSource(
+            SubsonicClient(Credentials.create(server.url("/").toString(), "ale", "sesame", "c19b2d"), OkHttpClient()),
+            onBack = { calls++; back.countDown() },
+        )
+        assertEquals(emptyList(), slow.collectionsOrLast(waitMs = 200))
+        assertEquals(RemoteSource.OFFLINE, slow.notice())
+        // Il server risponde (in sottofondo): niente più avviso, e chi mostra le pagine lo sa.
+        gate.countDown()
+        assertTrue(back.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertNull(slow.notice())
+        assertEquals(2, slow.lastCollections.size)
+        // Col server che risponde sempre non si rilegge niente a ogni giro.
+        slow.collectionsOrLast()
+        assertEquals(1, calls)
+    }
 }

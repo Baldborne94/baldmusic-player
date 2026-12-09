@@ -59,7 +59,10 @@ class BaldMusicApp : Application() {
     }
 
     private fun networkChanged(handle: Long?) {
-        if (networkWatch.changed(handle)) http.connectionPool.evictAll()
+        if (!networkWatch.changed(handle)) return
+        http.connectionPool.evictAll()
+        // Cambiata la rete (anche Tailscale acceso adesso) col NAS che sembrava spento: si riprova.
+        if (::settings.isInitialized && remote?.reachable == false) settings.touch()
     }
 
     /** Chiusure improvvise e problemi annotati, per "Segnala un problema". */
@@ -156,6 +159,8 @@ class BaldMusicApp : Application() {
                     fileOf = serverDownloads::fileOf,
                     // Le raccolte dell'ultima volta, anche ad app chiusa e col NAS irraggiungibile.
                     savedCollections = io.github.baldborne94.baldmusic.data.SavedServerCollections(filesDir, it.url, it.user),
+                    // Il NAS risponde di nuovo: si rilegge tutto e l'avviso «non risponde» sparisce.
+                    onBack = { settings.touch() },
                 )
             }
         }
