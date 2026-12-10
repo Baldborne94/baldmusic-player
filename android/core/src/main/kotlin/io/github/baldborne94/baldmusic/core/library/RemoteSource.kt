@@ -179,10 +179,12 @@ class RemoteSource(
             throw e
         } catch (e: Exception) {
             reachable = false
+            trouble = io.github.baldborne94.baldmusic.core.subsonic.ServerTrouble.explain(e)
             throw e
         }
         val wasDown = reachable == false
         reachable = true
+        trouble = null
         val nodes = collectionNodes(found)
         if (nodes != lastCollections) runCatching { savedCollections.save(found) }
         lastCollections = nodes
@@ -202,11 +204,18 @@ class RemoteSource(
      * Cosa dire sopra le raccolte quando il server non risponde (null = risponde, o non si sa).
      * Con la musica sul NAS è quasi sempre Tailscale spento sul telefono.
      */
-    fun notice(): String? = when {
-        reachable != false -> null
-        lastCollections.isNotEmpty() -> OFFLINE_SAVED
-        else -> OFFLINE
+    fun notice(): String? {
+        if (reachable != false) return null
+        val why = trouble ?: return if (lastCollections.isNotEmpty()) OFFLINE_SAVED else OFFLINE
+        return if (lastCollections.isNotEmpty()) "$why $SAVED_BELOW" else why
     }
+
+    /**
+     * Il motivo preciso dell'ultima lettura non riuscita, se il server ha risposto qualcosa
+     * ([io.github.baldborne94.baldmusic.core.subsonic.ServerTrouble]); null se non ha risposto.
+     */
+    @Volatile var trouble: String? = null
+        private set
 
     /**
      * Le raccolte per «La tua musica» (Home, Libreria, Auto): mai un errore e mai più di
@@ -219,7 +228,7 @@ class RemoteSource(
             reading?.takeIf { it.isActive } ?: background.async { collections() }.also { reading = it }
         }
         return try {
-            withTimeoutOrNull(waitMs) { job.await() } ?: lastCollections.also { reachable = false }
+            withTimeoutOrNull(waitMs) { job.await() } ?: lastCollections.also { reachable = false; trouble = null }
         } catch (e: CancellationException) {
             if (job.isCancelled) lastCollections else throw e
         } catch (e: Exception) {
@@ -338,6 +347,9 @@ class RemoteSource(
 
         /** Il server non risponde e ci sono le raccolte dell'ultima volta. */
         const val OFFLINE_SAVED = "Il NAS non risponde: accendi Tailscale. Qui sotto le raccolte dell'ultima volta: quelle scaricate si ascoltano anche adesso, le altre quando torna."
+
+        /** Dopo il motivo preciso, quando ci sono le raccolte dell'ultima volta. */
+        const val SAVED_BELOW = "Qui sotto le raccolte dell'ultima volta: quelle scaricate si ascoltano anche adesso, le altre quando torna."
 
         /**
          * Il segno di una playlist o raccolta scaricata. Generico (scelta dell'utente: «non

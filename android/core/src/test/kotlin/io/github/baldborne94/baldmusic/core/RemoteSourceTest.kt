@@ -344,18 +344,26 @@ class RemoteSourceTest {
         sourceWith(saved).collectionsOrLast()
         assertEquals(1, saved.saves)
 
-        // Riaperta col NAS irraggiungibile (Tailscale spento): l'elenco di prima e l'avviso.
-        nd.routes.remove("getPlaylists")
+        // Riaperta col NAS che non risponde (Tailscale spento, nessuna risposta in tempo):
+        // l'elenco di prima e l'avviso.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                // Risponde solo quando torna la rete (più avanti nella prova).
+                gate.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                return MockResponse.Builder().body("""{"subsonic-response":{"status":"ok",$withCollections}}""").build()
+            }
+        }
         val offline = sourceWith(saved)
         assertNull(offline.notice())
-        assertEquals(listOf("Disney Italia", "Movie Soundtracks"), offline.collectionsOrLast().map { it.title })
+        assertEquals(listOf("Disney Italia", "Movie Soundtracks"), offline.collectionsOrLast(waitMs = 200).map { it.title })
         assertEquals(RemoteSource.OFFLINE_SAVED, offline.notice())
         // Senza niente di salvato l'avviso dice solo di accendere Tailscale.
         val fresh = sourceWith(Memory())
-        fresh.collectionsOrLast()
+        fresh.collectionsOrLast(waitMs = 200)
         assertEquals(RemoteSource.OFFLINE, fresh.notice())
         // Torna la rete: niente più avviso.
-        nd["getPlaylists"] = withCollections
+        gate.countDown()
         fresh.collectionsOrLast()
         assertNull(fresh.notice())
     }
@@ -491,5 +499,52 @@ class RemoteSourceTest {
         // Col server che risponde sempre non si rilegge niente a ogni giro.
         slow.collectionsOrLast()
         assertEquals(1, calls)
+    }
+
+    private fun answering(code: Int, body: String = "") = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest) = MockResponse.Builder().code(code).body(body).build()
+    }
+
+    @Test
+    fun `l'avviso dice perche il NAS non da le raccolte, non sempre accendi Tailscale`() = kotlinx.coroutines.runBlocking {
+        // Tailscale acceso, Navidrome fermo sul NAS: `tailscale serve` risponde 502.
+        server.dispatcher = answering(502)
+        val saved = Memory(listOf(io.github.baldborne94.baldmusic.core.subsonic.Playlist("c1", "Disney Italia", 3, comment = "Raccolta della cartella «Disney Italia» · BaldMusic")))
+        val nas = sourceWith(saved)
+        assertEquals(listOf("Disney Italia"), nas.collectionsOrLast().map { it.title })
+        val notice = nas.notice()!!
+        assertTrue("Navidrome no (502)" in notice, notice)
+        assertTrue(notice.endsWith(RemoteSource.SAVED_BELOW), notice)
+
+        // Utente o password cambiati su Navidrome.
+        server.dispatcher = answering(200, """{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong username or password"}}}""")
+        nas.collectionsOrLast()
+        assertTrue("utente o password" in nas.notice()!!)
+
+        // Il NAS risponde di nuovo bene: niente avviso.
+        server.dispatcher = answering(200, """{"subsonic-response":{"status":"ok",$withCollections}}""")
+        nas.collectionsOrLast()
+        assertNull(nas.notice())
+        assertNull(nas.trouble)
+    }
+
+    @Test
+    fun `il motivo viene dall'errore di rete sotto`() {
+        val explain = io.github.baldborne94.baldmusic.core.subsonic.ServerTrouble::explain
+        fun wrapped(cause: Throwable) = io.github.baldborne94.baldmusic.core.subsonic.SubsonicException("Server non raggiungibile", cause = cause)
+        assertTrue("non trova l'indirizzo" in explain(wrapped(java.net.UnknownHostException("bloodnas.tailf6f9f0.ts.net")))!!)
+        assertTrue("rifiuta la connessione" in explain(wrapped(java.net.ConnectException("refused")))!!)
+        assertTrue("certificato" in explain(wrapped(javax.net.ssl.SSLHandshakeException("bad cert")))!!)
+        assertTrue("non è Navidrome" in explain(io.github.baldborne94.baldmusic.core.subsonic.SubsonicException("Risposta non valida: il server non sembra Navidrome/Subsonic"))!!)
+        // Nessuna risposta in tempo: resta l'avviso di sempre (accendi Tailscale).
+        assertNull(explain(wrapped(java.net.SocketTimeoutException("timeout"))))
+        assertNull(explain(null))
+    }
+
+    @Test
+    fun `un server spento davvero dice che rifiuta la connessione`() = kotlinx.coroutines.runBlocking {
+        val off = RemoteSource(SubsonicClient(Credentials.create("http://127.0.0.1:9", "ale", "sesame", "c19b2d"), OkHttpClient()))
+        off.collectionsOrLast()
+        assertTrue("rifiuta la connessione" in off.notice()!!, off.notice())
     }
 }
