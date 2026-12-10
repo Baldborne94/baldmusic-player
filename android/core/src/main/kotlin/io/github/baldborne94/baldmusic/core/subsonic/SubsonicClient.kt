@@ -25,7 +25,17 @@ data class Credentials(val url: String, val user: String, val salt: String, val 
     }
 }
 
-class SubsonicException(message: String, val code: Int? = null) : IOException(message)
+/**
+ * Un errore del server: [code] è quello di Subsonic (40 = utente o password), [httpStatus] la
+ * risposta HTTP che non era 2xx (502 = `tailscale serve` acceso ma Navidrome fermo), [cause]
+ * l'errore di rete di sotto (per [ServerTrouble]).
+ */
+class SubsonicException(
+    message: String,
+    val code: Int? = null,
+    val httpStatus: Int? = null,
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 /** Brani per richiesta quando si aggiungono a una playlist: gli ID vanno nell'indirizzo, come nell'app web. */
 const val PLAYLIST_CHUNK = 200
@@ -90,13 +100,13 @@ class SubsonicClient(val creds: Credentials, private val http: OkHttpClient) {
         val request = Request.Builder().url(url(method, *params)).build()
         val body = try {
             http.newCall(request).execute().use { res ->
-                if (!res.isSuccessful) throw SubsonicException("Il server ha risposto ${res.code}")
+                if (!res.isSuccessful) throw SubsonicException("Il server ha risposto ${res.code}", httpStatus = res.code)
                 res.body.string()
             }
         } catch (e: SubsonicException) {
             throw e
         } catch (e: IOException) {
-            throw SubsonicException("Server non raggiungibile. Controlla indirizzo e porta (di solito :4533), che il PC sia acceso e, fuori casa, che Tailscale sia attivo.")
+            throw SubsonicException("Server non raggiungibile. Controlla indirizzo e porta (di solito :4533), che il PC sia acceso e, fuori casa, che Tailscale sia attivo.", cause = e)
         }
         parse(body)
     }
