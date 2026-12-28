@@ -481,6 +481,25 @@ function advance(auto: boolean): void {
 // --- azioni --------------------------------------------------------------
 
 export const player = {
+  async transfer(load: boolean) {
+    const client = getClient();
+    if (!client) throw new Error("Sessione scaduta.");
+    const { queue, position } = state;
+    if (!load) {
+      if (queue.index < 0 || !queue.entries.length) throw new Error("Coda vuota.");
+      const ids = queue.entries.slice(queue.index, queue.index + 100).map(e => e.song.id);
+      await client.saveQueue(ids, Math.max(0, Math.round(position * 1000)));
+      return;
+    }
+    const remote = await client.sharedQueue();
+    if (getClient() !== client || queue !== state.queue) throw new Error("Sessione o coda cambiata.");
+    const entries = Q.entriesOf(remote.songs);
+    resumeAt = { uid: entries[0].uid, position: remote.position / 1000 };
+    set({ from: null });
+    setQueue({ ...Q.emptyQueue, entries, index: 0 }, true);
+    saveQueue();
+  },
+
   /**
    * Una coda nuova. [picked]: il brano [start] l'hai toccato tu, quindi suona anche se in questo
    * ascolto era già sentito o saltato; gli altri sentiti e saltati dello stesso contenitore restano fuori.

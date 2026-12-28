@@ -138,7 +138,11 @@ data class ScanStatus(val scanning: Boolean = false, val count: Int = 0)
 internal data class ApiError(val code: Int = 0, val message: String = "")
 
 @Serializable
+data class SharedQueue(val current: String? = null, val position: Long = 0, val entry: List<Song> = emptyList())
+
+@Serializable
 internal data class Envelope(
+    val playQueue: SharedQueue? = null,
     val status: String = "",
     val error: ApiError? = null,
     val album: Album? = null,

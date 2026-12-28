@@ -195,6 +195,13 @@ fun SettingsScreen(vm: PlayerViewModel) {
             Text("I brani arrivano dal server nella qualità originale, senza conversioni.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             ServerScanSetting()
             ServerSyncSetting()
+            Text("Continua su un altro dispositivo", style = MaterialTheme.typography.titleMedium)
+            Text("Salva sostituisce la coda sul server dal brano attuale in avanti (massimo 100, ordine della lista). Riprendi e Solo scaricati sostituiscono la coda locale e avviano la musica.")
+            androidx.compose.material3.TextButton(enabled = !vm.transferring, onClick = { vm.transfer(false) }) { Text("Salva sul server") }
+            androidx.compose.material3.TextButton(enabled = !vm.transferring, onClick = { vm.transfer(true) }) { Text("Riprendi dal server") }
+            androidx.compose.material3.TextButton(enabled = !vm.transferring, onClick = { vm.downloadedQueue() }) { Text("Solo scaricati") }
+            Text(if (vm.transferring) "Trasferimento…" else vm.transferMessage)
+
             ServerDownloadsSetting(vm)
             NasTrashSetting()
         } else {

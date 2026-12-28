@@ -236,6 +236,75 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // --- riproduzione ----------------------------------------------------
 
     /** Un brano: il servizio ricostruisce da solo l'album o la playlist da cui viene. */
+    var transferMessage by mutableStateOf("")
+        private set
+    var transferring by mutableStateOf(false)
+        private set
+
+    private fun serverId(item: MediaItem) = MediaId.parse(item.mediaId)
+        ?.takeIf { it.source == RemoteSource.KEY && it.isTrack }?.id
+
+    private fun replaceQueue(b: MediaBrowser, ids: List<String>, position: Long) {
+        val request = MediaItem.RequestMetadata.Builder()
+            .setExtras(android.os.Bundle().apply { putBoolean("exactQueue", true) }).build()
+        playingContainer = null
+        playingFrom = null
+        b.shuffleModeEnabled = false
+        b.setMediaItems(ids.map {
+            MediaItem.Builder().setMediaId(MediaId.track(RemoteSource.KEY, it, null).toString())
+                .setRequestMetadata(request).build()
+        }, 0, position)
+        b.prepare()
+        b.play()
+    }
+
+    fun downloadedQueue() {
+        val b = browser ?: return
+        val remaining = queue.drop(queueIndex.coerceAtLeast(0))
+        val ids = remaining.mapNotNull(::serverId).filter { serverDownloads.fileOf(it) != null }
+        if (ids.isEmpty()) {
+            transferMessage = "Nessun download nella coda restante."
+            return
+        }
+        replaceQueue(b, ids, if (serverId(remaining.first()) == ids.first()) b.currentPosition else 0L)
+        transferMessage = "Brani scaricati in coda: " + ids.size
+    }
+
+    fun transfer(load: Boolean) {
+        if (transferring) return
+        val b = browser ?: return
+        val client = app.subsonic() ?: return
+        val source = app.remoteSource() ?: return
+        transferring = true
+        viewModelScope.launch {
+            try {
+                transferMessage = if (load) {
+                    val q = client.sharedQueue()
+                    if (q == null) "Nessuna coda disponibile."
+                    else if (source !== app.remoteSource() || b !== browser) "Sessione cambiata."
+                    else {
+                        source.rememberShared(q.entry)
+                        replaceQueue(b, q.entry.map { it.id }, q.position)
+                        "Coda ricevuta."
+                    }
+                } else {
+                    val ids = queue.drop(queueIndex.coerceAtLeast(0)).take(100).map(::serverId)
+                    if (ids.isEmpty() || ids.contains(null)) "Scegli una coda di soli brani del server."
+                    else {
+                        client.saveQueue(ids.filterNotNull(), b.currentPosition)
+                        "Coda salvata sul server."
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                transferMessage = "Trasferimento non riuscito. Verifica rete e supporto del server."
+            } finally {
+                transferring = false
+            }
+        }
+    }
+
     fun play(item: MediaItem, from: String? = null) {
         val b = browser ?: return
         playingFrom = from ?: item.mediaMetadata.albumTitle?.toString()

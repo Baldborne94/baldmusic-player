@@ -12,7 +12,7 @@ function read(c: SubsonicClient, kind: string) {
     if (!raw) return;
     const item = JSON.parse(raw);
     const age = Date.now() - item.at;
-    if (age >= 0 && age < 15 * 60_000) return item;
+    if (age >= 0 && (age < 15 * 60_000 || (kind === "summary" && globalThis.navigator?.onLine === false))) return item;
   } catch { /* archiviazione non disponibile */ }
 }
 

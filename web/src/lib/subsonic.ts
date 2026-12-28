@@ -261,6 +261,22 @@ export class SubsonicClient {
     return parseResponse(body);
   }
 
+  async saveQueue(ids: string[], position: number) {
+    if (!ids.length || ids.length > 100) throw new Error("Coda non valida");
+    const q = new URLSearchParams();
+    ids.forEach(id => q.append("id", id));
+    await this.callMulti("savePlayQueue", { current: ids[0], position }, q);
+  }
+
+  async sharedQueue() {
+    const q = (await this.call("getPlayQueue")).playQueue as Raw | undefined;
+    const songs = list<Song>(q?.entry);
+    const start = songs.findIndex(s => s.id && s.id === q?.current);
+    if (start < 0) throw new Error("Nessuna coda disponibile.");
+    const position = Number(q?.position);
+    return { songs: songs.slice(start, start + 100), position: Number.isFinite(position) ? Math.max(0, position) : 0 };
+  }
+
   async ping(): Promise<void> {
     await this.call("ping");
   }

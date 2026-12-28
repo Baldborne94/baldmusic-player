@@ -949,7 +949,7 @@ class PlaybackService : MediaLibraryService() {
             startPositionMs: Long,
         ): MediaItemsWithStartPosition {
             val single = mediaItems.singleOrNull()?.let(::fromShortcut)
-            if (single == null) {
+            if (single == null || single.requestMetadata.extras?.getBoolean("exactQueue") == true) {
                 // Una lista intera (es. la coda ripristinata): ogni brano col suo indirizzo.
                 val resolved = mediaItems.flatMap { resolve(it) }
                 return MediaItemsWithStartPosition(resolved, startIndex.coerceIn(C.INDEX_UNSET, resolved.size - 1), startPositionMs)

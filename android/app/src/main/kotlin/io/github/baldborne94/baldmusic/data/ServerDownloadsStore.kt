@@ -70,7 +70,7 @@ class ServerDownloadsStore(private val app: BaldMusicApp) {
      * cancellato a mano si dimentica: se lo vuoi ancora si riscarica.
      */
     private fun scan(verify: Boolean = true): Set<String> {
-        val inside = audioDir.listFiles().orEmpty().filter { it.name.endsWith(".audio") }.mapTo(HashSet()) { it.name.removeSuffix(".audio") }
+        val inside = audioDir.listFiles().orEmpty().filter { it.name.endsWith(".audio") && it.length() > 0 }.mapTo(HashSet()) { it.name.removeSuffix(".audio") }
         if (!verify) return inside + places.keys
         val kept = places.filter { (_, doc) -> DownloadFolder.exists(app, Uri.parse(doc)) }
         if (kept.size != places.size) savePlaces(kept)

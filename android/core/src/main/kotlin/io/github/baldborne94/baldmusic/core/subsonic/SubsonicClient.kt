@@ -111,6 +111,19 @@ class SubsonicClient(val creds: Credentials, private val http: OkHttpClient) {
         parse(body)
     }
 
+    suspend fun saveQueue(ids: List<String>, position: Long) {
+        require(ids.isNotEmpty() && ids.size <= 100)
+        call("savePlayQueue", "current" to ids.first(), "position" to position.coerceAtLeast(0),
+            *ids.map { "id" to it }.toTypedArray())
+    }
+
+    suspend fun sharedQueue(): SharedQueue? {
+        val q = call("getPlayQueue").playQueue ?: return null
+        val start = q.entry.indexOfFirst { it.id == q.current }
+        if (start < 0) return null
+        return q.copy(position = q.position.coerceAtLeast(0), entry = q.entry.drop(start).take(100))
+    }
+
     suspend fun ping() {
         call("ping")
     }

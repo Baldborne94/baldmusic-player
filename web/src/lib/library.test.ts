@@ -17,6 +17,22 @@ async function open(server: FakeNavidrome, storage: Storage = memoryStorage(), c
   return { lib, storage, session };
 }
 
+it("mostra il riepilogo scaduto solo offline e solo per lo stesso account", async () => {
+  const { session } = await open(new FakeNavidrome());
+  const c = session.getClient()!;
+  const cache = await import("./libraryCache");
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 3600000);
+  try {
+    cache.saveSummary(c, { playlists: [], likedSongs: [rock()] });
+  } finally { now.mockRestore(); }
+  vi.stubGlobal("navigator", { onLine: true });
+  expect(cache.summary(c)).toBeUndefined();
+  vi.stubGlobal("navigator", { onLine: false });
+  expect(cache.summary(c)?.likedSongs).toHaveLength(1);
+  session.saveCredentials({ ...CREDS, user: "altro" });
+  expect(cache.summary(session.getClient()!)).toBeUndefined();
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
