@@ -72,4 +72,11 @@ class LoudnessTest {
         assertFalse(Loudness.fromAlbum("local/track/42"))
         assertFalse(Loudness.fromAlbum(null))
     }
+
+    @Test
+    fun `picco alternativo e guadagno danneggiato`() {
+        near(0.8f, Loudness.volume(ReplayGain(albumGain = 0f, trackPeak = 1.25f), ReplayGainMode.ALBUM))
+        near(0.5f, Loudness.volume(ReplayGain(trackGain = 0f, trackPeak = Float.NaN, albumPeak = 2f), ReplayGainMode.TRACK))
+        near(0.501f, Loudness.volume(ReplayGain(albumGain = Float.NaN, trackGain = -10f), ReplayGainMode.ALBUM))
+    }
 }

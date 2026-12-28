@@ -43,3 +43,10 @@ describe("album solo ascoltando un disco", () => {
     expect(replayGainVolume({ albumGain: -6 }, "album", false)).toBeCloseTo(Math.pow(10, (-6 + PREAMP_DB) / 20), 6);
   });
 });
+
+it("ignora valori non finiti e usa il picco alternativo", () => {
+  expect(replayGainVolume({ albumGain: NaN, trackGain: -10 }, "album")).toBeCloseTo(0.501, 3);
+  expect(replayGainVolume({ albumGain: 0, trackPeak: 1.25 }, "album")).toBeCloseTo(0.8);
+  expect(replayGainVolume({ trackGain: 0, trackPeak: NaN, albumPeak: 2 }, "track")).toBe(0.5);
+  expect(replayGainVolume({ trackGain: -Infinity }, "track")).toBe(1);
+});

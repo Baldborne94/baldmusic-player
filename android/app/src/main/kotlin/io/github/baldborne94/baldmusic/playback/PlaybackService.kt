@@ -2,6 +2,10 @@
 
 package io.github.baldborne94.baldmusic.playback
 
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import io.github.baldborne94.baldmusic.core.library.StreamRetry
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
@@ -120,7 +124,20 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         // OkHttp anche per lo streaming: stessi timeout e stessa connessione del resto dell'app.
         val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(app.http))
-        val mediaSources = DefaultMediaSourceFactory(dataSources)
+        // Media3 conserva la posizione e annulla il caricamento al cambio di brano.
+        val policy = object : DefaultLoadErrorHandlingPolicy(StreamRetry.LIMIT) {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val failure = loadErrorInfo.exception
+                if (failure !is HttpDataSource.HttpDataSourceException) return super.getRetryDelayMsFor(loadErrorInfo)
+                val code = (failure as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                if (code == null && (failure.reason != androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&
+                        failure.reason != androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) {
+                    return super.getRetryDelayMsFor(loadErrorInfo)
+                }
+                return StreamRetry.delayMs(loadErrorInfo.errorCount, code) ?: C.TIME_UNSET
+            }
+        }
+        val mediaSources = DefaultMediaSourceFactory(dataSources).setLoadErrorHandlingPolicy(policy)
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSources)
             .setAudioAttributes(musicAttributes, /* handleAudioFocus = */ true)

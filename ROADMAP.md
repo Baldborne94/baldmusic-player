@@ -34,6 +34,21 @@ Build Android release e web riuscite. Superati 616 test core, 272 web e 31 Playw
 - [ ] Verificare su NAS reale disponibilità di `lastScan`, spazio cache, tempi di avvio e primo audio a freddo e a caldo. Provare Firefox con rete interrotta.
 - [ ] Provare allineamenti ripetuti e concorrenti su telefono, tablet e Android Auto dopo cambio rete, risposta persa e riavvio. Verificare backup e migrazione prima di dismettere il PC.
 
+## Consolidamento · fase 3 · 29 dicembre 2026
+
+Modifiche locali su `07ec9d7`, da pubblicare. Build web e APK release riuscite. Superati 619 test Android core, 282 web e 31 Playwright con server simulato.
+
+- **Android**. Media3 ritenta le letture HTTP interrotte per connessione, timeout e risposte 408, 500, 502, 503 e 504. Attese di 0,5, 1, 2 e 4 secondi. Nessun nuovo tentativo per 401, 403, 404, 416 e 429. I test core verificano la strategia di attesa.
+- **Web**. In caso di errore di rete del lettore, fino a tre tentativi dopo 1, 2,5 e 5 secondi, riprendendo dalla posizione nota. Pausa, cambio brano e svuotamento della coda annullano il recupero. Un precaricamento fallito viene scartato.
+- **Livelli audio**. Web e Android ignorano guadagni non finiti e usano il picco ReplayGain alternativo quando manca quello principale. Rimangono invariati il riferimento, la modalità disattivata e i file originali.
+- **Dissolvenza web**. Il volume agisce subito su entrambi i brani. Il silenzio resta impostato alla riapertura. La ricerca nel brano termina la sovrapposizione e i secondi della traccia uscente non vengono attribuiti a quella entrante.
+
+### Collaudo da completare
+
+- [ ] Su rete reale interrompere lo stream durante un brano, ripristinare la rete e verificare posizione, coda e conteggio. Ripetere mettendo in pausa durante l'attesa.
+- [ ] Su Firefox, telefono e Android Auto ascoltare MP3, AAC e FLAC con e senza ReplayGain. Controllare i passaggi tra tracce consecutive di un album dal vivo, i picchi e il volume durante le dissolvenze.
+- [ ] Provare con cuffie Bluetooth, cambio Wi-Fi/rete mobile e timer di spegnimento. Registrare eventuali pause e differenze di livello prima della distribuzione.
+
 ## Come si usa BaldMusic oggi
 
 - **Il NAS ospita la libreria condivisa**. Android mantiene anche file locali e download offline.
