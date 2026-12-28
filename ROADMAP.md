@@ -55,17 +55,22 @@ Pubblicata con [PR #98](https://github.com/Baldborne94/baldmusic-player/pull/98)
 
 ## Consolidamento · fase 4 · 29 dicembre 2026
 
-Implementazione locale su main, ancora da pubblicare. La distribuzione rimane alla fase 3.
+Pubblicata con [PR #99](https://github.com/Baldborne94/baldmusic-player/pull/99), commit `c2d983f`. GitHub Actions riuscite sulla PR e dopo il merge su main.
+
+- [x] [GitHub Pages](https://baldborne94.github.io/baldmusic-player/) risponde con HTTP 200. I quattro file pubblicati coincidono con la build locale per SHA-256. HTML aggiornato.
+- [x] [APK 0.1.194](https://github.com/Baldborne94/baldmusic-player/releases/tag/apk-latest) verificato al rilascio. Manifesto e pacchetto concordano su versione e dimensione (3.303.186 byte). Firma valida, stesso certificato della 0.1.192.
 
 - In Impostazioni usare **Salva sul server** sul dispositivo di partenza e **Riprendi dal server** sul secondo, con lo stesso account Navidrome. Il salvataggio sostituisce la coda condivisa dell’account. La ripresa sostituisce quella locale e avvia la musica. Mettere in pausa il primo dispositivo se necessario.
 - Web e Android usano savePlayQueue e getPlayQueue. Trasferiscono il brano corrente, la posizione in millisecondi e i successivi in ordine di lista, fino a 100 brani del server in totale. Sono esclusi file locali, podcast e impostazioni del lettore.
 - Android **Solo scaricati** ricostruisce la coda restante dai download disponibili e conserva la posizione se il brano attuale è scaricato. Se la selezione è vuota lascia la coda invariata. La scansione interna esclude i file audio vuoti.
 - Web offline mostra l’ultimo riepilogo di playlist e preferiti dell’account anche oltre i 15 minuti. La riproduzione web richiede ancora la rete.
-- Build web e Android release riuscite. Superati 620 test core e 285 web. Server simulato per coda e posizione. Due esecuzioni Playwright con 29/31 ciascuna e guasti intermittenti su localhost, incluso il caricamento del CSS. Ultima suite con una riprova come in CI, 27 riusciti subito e 4 al secondo tentativo.
+- Build web e Android release riuscite. Superati 620 test core, 285 web e 31 Playwright al primo tentativo nel collaudo finale. Nelle prove precedenti si erano verificati errori intermittenti di caricamento su localhost.
+- Sul sito pubblicato due sessioni Chrome isolate con Navidrome simulato e WAV silenzioso con HTTP Range hanno mantenuto ordine, duplicati e posizione. Senza Range la prova locale è ripartita da zero. Con server simulato disconnesso e browser segnalato offline, il sito ha mostrato playlist e preferiti sintetici dalla cache di un’ora prima.
+- Il NAS reale ha risposto via HTTPS richiedendo autenticazione. Nessuna modifica alla coda personale. Servizio Navidrome del PC verificato attivo e automatico.
 
 ### Collaudo da completare
 
-- [ ] Pubblicare e verificare su Navidrome NAS con un account di prova. Scambiare la coda in entrambe le direzioni, controllare duplicati, un solo brano, posizione, cambio account, coda assente e rete interrotta.
+- [ ] Verificare su Navidrome NAS con un account di prova il supporto HTTP Range e la ripresa web ↔ Android. Scambiare la coda in entrambe le direzioni, controllare duplicati, un solo brano, posizione, cambio account, coda assente e rete interrotta.
 - [ ] Provare Android in modalità aereo con download misti, memoria esterna e riavvio. Verificare su Firefox il riepilogo offline e il successivo aggiornamento online.
 - [ ] Tenere attivo Navidrome sul PC. Restano aperti il confronto dei dati migrati e la prova di ripristino.
 
