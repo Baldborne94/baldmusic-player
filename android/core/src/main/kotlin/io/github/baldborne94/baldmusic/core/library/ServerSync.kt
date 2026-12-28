@@ -227,7 +227,7 @@ object ServerSync {
             val missing = count - (base[sid] ?: 0)
             if (missing <= 0) continue
             repeat(missing.coerceAtMost(MAX_SCROBBLES_PER_SONG)) { scrobbles += sid to (last[sid] ?: 0L) }
-            pushed[sid] = count
+            pushed[sid] = count - missing + missing.coerceAtMost(MAX_SCROBBLES_PER_SONG)
         }
         val others = HashMap<String, PlayCount>()
         for (s in server) {
@@ -260,6 +260,9 @@ object ServerSync {
     }
 }
 
+@Serializable
+data class PendingPlay(val before: Int, val sent: Int)
+
 /** Com'erano «mi piace» e playlist all'ultimo allineamento con un server (ID del server). */
 @Serializable
 data class SyncState(
@@ -268,7 +271,42 @@ data class SyncState(
     val playlists: List<PlaylistLink> = emptyList(),
     /** Quanti ascolti del telefono ha già il server, per brano del server (null = mai mandati). */
     val pushed: Map<String, Int>? = null,
+    val pending: Map<String, PendingPlay> = emptyMap(),
 ) {
+    // Una risposta può andare persa dopo che il NAS ha accettato il blocco.
+    fun reconcilePlays(counts: Map<String, Int>): SyncState {
+        if (pending.isEmpty()) return this
+        val confirmed = pushed.orEmpty().toMutableMap()
+        for ((id, batch) in pending) {
+            val delta = ((counts[id] ?: error("Brano in attesa di verifica assente dal server")) - batch.before)
+                .coerceIn(0, batch.sent)
+            confirmed[id] = confirmed.getOrDefault(id, 0) + delta
+        }
+        return copy(pushed = confirmed, pending = emptyMap())
+    }
+
+    suspend fun sendPlays(
+        plan: ServerSync.PlaysPlan, counts: Map<String, Int>,
+        save: (SyncState) -> Unit, send: suspend (List<Pair<String, Long>>) -> Unit,
+    ) {
+        val done = plan.pushed.toMutableMap()
+        for ((id, _) in plan.scrobbles) done[id] = done.getValue(id) - 1
+        val totals = counts.toMutableMap()
+        for (block in plan.scrobbles.chunked(50)) {
+            val batch = block.groupingBy { it.first }.eachCount().mapValues { (id, n) ->
+                PendingPlay(totals.getValue(id), n)
+            }
+            save(copy(pushed = done.toMap(), pending = batch))
+            send(block)
+            for ((id, n) in batch) {
+                done[id] = done.getValue(id) + n.sent
+                totals[id] = n.before + n.sent
+            }
+            save(copy(pushed = done.toMap(), pending = emptyMap()))
+        }
+        if (plan.scrobbles.isEmpty()) save(copy(pushed = plan.pushed, pending = emptyMap()))
+    }
+
     /** Una playlist del telefono appena creata sul server ([ServerSync.Write.Create]). */
     fun created(phoneId: String, serverId: String, name: String, songs: List<String>) =
         copy(playlists = playlists + PlaylistLink(phoneId, serverId, name, songs))

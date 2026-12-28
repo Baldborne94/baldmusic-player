@@ -59,8 +59,9 @@ export default function Shop() {
   // (le raccolte che si allineano, un «mi piace») non deve rifare il negozio sotto i piedi.
   const [layout, setLayout] = useState<ShopLayout | null>(null);
   useEffect(() => {
+    if (lib.collections.state === "syncing" || lib.collections.state === "idle") return;
     if (!layout && catalog.data && lib.loaded) setLayout(layoutShop(shopSections({ playlists: lib.playlists, artists: catalog.data.artists, albums: catalog.data.albums })));
-  }, [layout, catalog.data, lib.loaded, lib.playlists]);
+  }, [layout, catalog.data, lib.loaded, lib.playlists, lib.collections.state]);
 
   if (catalog.error) return <ShopFrame><ErrorState message={catalog.error} onRetry={catalog.reload} /></ShopFrame>;
   if (!layout) return <ShopFrame><Loading /></ShopFrame>;

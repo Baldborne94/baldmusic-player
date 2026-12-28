@@ -3,7 +3,7 @@ import { Icon } from "./components/Icon";
 import { Login } from "./components/Login";
 import { FullPlayer, QueueList, RightPanel } from "./components/Panels";
 import { PlayerBar, type Panel } from "./components/PlayerBar";
-import { refreshLibrary, syncCollections } from "./lib/library";
+import { openLibrary, useLibrary } from "./lib/library";
 import { getPlayerState, player, usePlayer } from "./lib/player";
 import { current } from "./lib/queue";
 import { href, navigate, useRoute, type Route } from "./lib/router";
@@ -135,9 +135,7 @@ export function App() {
 
   useEffect(() => {
     if (!client) return;
-    void refreshLibrary();
-    // Le raccolte seguono le cartelle: si allineano a ogni apertura.
-    void syncCollections();
+    void openLibrary();
   }, [client]);
 
   // Ogni cambio pagina riparte dall'alto, come in un'app nativa.
@@ -145,6 +143,7 @@ export function App() {
     document.querySelector(".main")?.scrollTo(0, 0);
   }, [route.name, "id" in route ? route.id : null]);
 
+  const library = useLibrary();
   const song = current(queue);
   useEffect(() => {
     document.title = song ? `${song.title} · ${song.artist ?? ""}` : "BaldMusic";
@@ -178,6 +177,10 @@ export function App() {
       </nav>
 
       <main className="main">
+        {library.stale && <p className="muted pad" role="status">
+          {library.collections.state === "syncing" ? "Verifica della libreria in corso…" :
+            "Libreria non aggiornata. Controlla la rete e riprova dalle Impostazioni."}
+        </p>}
         <div className="topbar">
           <button className="round-btn" onClick={() => history.back()} aria-label="Indietro"><Icon name="back" size={20} /></button>
           <button className="round-btn" onClick={() => history.forward()} aria-label="Avanti"><Icon name="back" size={20} className="flip" /></button>

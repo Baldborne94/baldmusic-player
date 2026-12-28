@@ -515,3 +515,89 @@ describe("updateLibrary", () => {
     expect(server.callsOf("getScanStatus")).toEqual([]);
   });
 });
+
+it.each([true, false])("riapertura con 3473 brani e data scansione %s", async (stamp) => {
+  const songs = [...folderSongs("Uno", 3472), rock()];
+  const server = new FakeNavidrome({ songs });
+  const storage = memoryStorage();
+  if (stamp) server.lastScan = "2026-12-01T10:00:00Z";
+  const first = await open(server, storage);
+  await first.lib.openLibrary();
+  const times: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const { lib } = await open(server, storage);
+    server.calls.length = 0;
+    const start = performance.now();
+    await lib.openLibrary();
+    times.push(performance.now() - start);
+    expect(lib.libraryIndex()?.songs.length).toBe(3473);
+    expect(server.callsOf("getPlaylists")).toHaveLength(1);
+    expect(server.callsOf("getStarred2")).toHaveLength(1);
+    expect(server.callsOf("search3")).toHaveLength(stamp ? 0 : 7);
+  }
+  times.sort((a, b) => a - b);
+  console.info("Mediana in ms", (times[4] + times[5]) / 2, "richieste", server.calls.length);
+});
+
+it("invalida la cache a parità di conteggio e forza la lettura manuale", async () => {
+  const server = new FakeNavidrome({ songs: [rock()] });
+  server.lastScan = "2026-12-01T10:00:00Z";
+  const { lib } = await open(server);
+  await lib.openLibrary();
+  server.lastScan = "2026-12-02T10:00:00Z";
+  server.songs = [fileSong("new", "Rock", "Nuovo")];
+  await lib.openLibrary();
+  expect(lib.libraryIndex()?.songs[0].id).toBe("new");
+  await lib.syncCollections();
+  expect(server.callsOf("search3")).toHaveLength(3);
+});
+
+it("una risposta tardiva non ripopola la libreria dopo il cambio utente", async () => {
+  const server = new FakeNavidrome({ songs: [rock()], playlists: [collection("a", "Rock", ["r-1"])] });
+  const { lib, session } = await open(server);
+  const old = lib.openLibrary();
+  session.saveCredentials({ ...CREDS, user: "altro" });
+  await old;
+  expect(lib.getLibraryState().playlists).toEqual([]);
+  expect(lib.libraryIndex()).toBeNull();
+});
+
+it("mostra l’ultima lista come non aggiornata quando il server è offline", async () => {
+  const server = new FakeNavidrome({ playlists: [collection("p", "Rock", [])] });
+  const { lib, storage } = await open(server);
+  await lib.openLibrary();
+  const next = await open(server, storage);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError()));
+  await next.lib.openLibrary();
+  expect(next.lib.getLibraryState().stale).toBe(true);
+  expect(next.lib.getLibraryState().playlists[0].id).toBe("p");
+  expect(next.lib.getLibraryState().collections.error).toContain("VPN");
+});
+
+it("una nuova scansione aggiunge solo gli ID mancanti, anche dopo una riapertura", async () => {
+  const server = new FakeNavidrome({ songs: [rock(), ...folderSongs("Uno", 1)] });
+  server.lastScan = "2026-12-01T10:00:00Z";
+  const { lib } = await open(server);
+  await lib.openLibrary();
+  server.songs.push(fileSong("nuovo", "Uno", "Nuovo"));
+  server.lastScan = "2026-12-02T10:00:00Z";
+  server.calls.length = 0;
+  await lib.openLibrary();
+  await lib.openLibrary();
+  expect(server.callsOf("updatePlaylist").flatMap(c => c.params.getAll("songIdToAdd"))).toEqual(["nuovo"]);
+  expect(server.callsOf("search3")).toHaveLength(1);
+});
+
+it("un timeout viene distinto da una risposta HTTP", async () => {
+  const { session } = await open(new FakeNavidrome());
+  const c = session.getClient()!;
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 503 })));
+  await expect(c.ping()).rejects.toThrow("503");
+  const timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+  try {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError()));
+    await expect(c.ping()).rejects.toThrow("Tempo scaduto");
+  } finally {
+    timer.mockRestore();
+  }
+});

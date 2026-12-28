@@ -107,13 +107,21 @@ class ServerSyncer(private val app: BaldMusicApp) {
             val known = songs?.takeIf { it.first == server && now - it.second < EVERY_MS }?.third
             val needed = starred + lists.flatMap { it.songs }
             // Brani del server riletti adesso: anche gli ascolti (servono i playCount di adesso).
-            val fresh = known == null || !known.map { it.id }.toSet().containsAll(needed)
+            val file = stateFile(creds.url, creds.user)
+            val previous = if (file.exists()) json.decodeFromString(SyncState.serializer(), file.readText()) else SyncState()
+            fun checkpoint(value: SyncState) {
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(json.encodeToString(SyncState.serializer(), value))
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            val fresh = previous.pending.isNotEmpty() || known == null || !known.map { it.id }.toSet().containsAll(needed)
             val all = if (!fresh) known!! else client.allSongs().also { songs = Triple(server, now, it) }
             // Le raccolte del NAS seguono le cartelle anche senza aprire il sito (come il web).
             if (fresh) syncCollections(client, creds.url, creds.user, all)
             val phone = app.local.allTracks().map(LocalCatalog::ref)
-            val file = stateFile(creds.url, creds.user)
-            val state = runCatching { json.decodeFromString(SyncState.serializer(), file.readText()) }.getOrDefault(SyncState())
+            val counts = if (fresh) all.associate { it.id to (it.playCount ?: 0) } else emptyMap()
+            val state = previous.reconcilePlays(counts)
             val match = ServerSync.Matcher(all, phone)
             // Cambio di server (dal PC al NAS): i brani del server di prima passano allo stesso
             // brano sul nuovo, anche quelli scaricati (i file si rinominano, non si riscaricano).
@@ -142,9 +150,7 @@ class ServerSyncer(private val app: BaldMusicApp) {
             // Su un server nuovo gli ascolti fatti col server di prima non ci sono: si mandano tutti.
             val plays = if (fresh) ServerSync.planPlays(before, all, state.pushed ?: emptyMap<String, Int>().takeIf { moved }, match) else null
             if (plays != null) {
-                client.scrobbleAll(plays.scrobbles)
-                // Mandati: si ricorda subito, qualunque cosa succeda dopo (non vanno rimandati).
-                file.writeText(json.encodeToString(SyncState.serializer(), state.copy(pushed = plays.pushed)))
+                state.sendPlays(plays, counts, ::checkpoint, client::scrobbleAll)
             }
 
             client.star(plan.star, true)
@@ -158,7 +164,7 @@ class ServerSyncer(private val app: BaldMusicApp) {
             // Nel frattempo hai cambiato cuori o playlist: lo stato resta quello di prima e si rifà al giro dopo.
             val next = plays?.let { plan.library.copy(otherPlays = it.others) } ?: plan.library
             if (next != before && !app.userData.applySync(before, next)) return@runCatching
-            file.writeText(json.encodeToString(SyncState.serializer(), saved))
+            checkpoint(saved)
             val changes = plan.star.size + plan.unstar.size + plan.writes.size + (if (plan.library != before) 1 else 0)
             _status.value = if (changes == 0) "Allineati ✓" else "Allineati ✓ (cambiati ${plan.star.size + plan.unstar.size} «mi piace» e ${plan.writes.size} playlist sul server)"
         }.onFailure {

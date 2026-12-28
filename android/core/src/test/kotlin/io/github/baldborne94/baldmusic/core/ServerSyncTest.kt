@@ -125,6 +125,31 @@ class ServerSyncTest {
         assertEquals(listOf(PlaylistLink("p1", "x", "Corsa veloce", listOf("s1"))), p.state.playlists)
     }
 
+    @Test
+    fun `ripresa dopo 50 conferme e risposta persa sul blocco successivo`() = kotlinx.coroutines.runBlocking {
+        var disk = SyncState()
+        val counts = mapOf("a" to 3, "b" to 0)
+        val plan = ServerSync.PlaysPlan(List(50) { "a" to 1L } + ("b" to 2L), mapOf("a" to 50, "b" to 1), emptyMap())
+        var calls = 0
+        kotlin.test.assertFailsWith<java.io.IOException> {
+            disk.sendPlays(plan, counts, { disk = it }) { if (++calls == 2) throw java.io.IOException() }
+        }
+        assertEquals(2, calls)
+        assertEquals(50, disk.pushed?.get("a"))
+        assertEquals(0, disk.reconcilePlays(counts).pushed?.get("b"))
+        val recovered = disk.reconcilePlays(counts + ("b" to 1))
+        assertEquals(plan.pushed, recovered.pushed)
+        assertEquals(recovered, recovered.reconcilePlays(counts))
+    }
+
+    @Test
+    fun `oltre il limite resta il resto da inviare`() {
+        val lib = UserLibrary(plays = mapOf(numb.id to play(numb, 51)))
+        val first = ServerSync.planPlays(lib, server, emptyMap(), match)
+        assertEquals(50, first.pushed["s1"])
+        assertEquals(1, ServerSync.planPlays(lib, server, first.pushed, match).scrobbles.size)
+    }
+
     private fun play(t: TrackRef, count: Int, at: Long = 100) = io.github.baldborne94.baldmusic.core.library.PlayCount(t, count, at)
 
     @Test
