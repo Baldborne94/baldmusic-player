@@ -36,7 +36,11 @@ Build Android release e web riuscite. Superati 616 test core, 272 web e 31 Playw
 
 ## Consolidamento · fase 3 · 29 dicembre 2026
 
-Modifiche locali su `07ec9d7`, da pubblicare. Build web e APK release riuscite. Superati 619 test Android core, 282 web e 31 Playwright con server simulato.
+Pubblicata con [PR #98](https://github.com/Baldborne94/baldmusic-player/pull/98), commit `624ac1b`. GitHub Actions completate sulla PR e su main. Superati 619 test Android core, 282 web e 31 Playwright con server simulato.
+
+- [x] Verificati i quattro asset di GitHub Pages tramite SHA-256 e il riferimento al nuovo script nella pagina pubblica.
+- [x] Verificato APK 0.1.192 (3.303.190 byte), versione e dimensione coerenti con il manifesto, firma valida e stesso certificato della 0.1.190.
+- [x] In Chrome locale il player ha avviato, messo in pausa e ripreso flussi silenziosi MP3, AAC e FLAC. La prova verifica decodifica e comandi senza valutare la resa sonora.
 
 - **Android**. Media3 ritenta le letture HTTP interrotte per connessione, timeout e risposte 408, 500, 502, 503 e 504. Attese di 0,5, 1, 2 e 4 secondi. Nessun nuovo tentativo per 401, 403, 404, 416 e 429. I test core verificano la strategia di attesa.
 - **Web**. In caso di errore di rete del lettore, fino a tre tentativi dopo 1, 2,5 e 5 secondi, riprendendo dalla posizione nota. Pausa, cambio brano e svuotamento della coda annullano il recupero. Un precaricamento fallito viene scartato.
@@ -47,7 +51,7 @@ Modifiche locali su `07ec9d7`, da pubblicare. Build web e APK release riuscite. 
 
 - [ ] Su rete reale interrompere lo stream durante un brano, ripristinare la rete e verificare posizione, coda e conteggio. Ripetere mettendo in pausa durante l'attesa.
 - [ ] Su Firefox, telefono e Android Auto ascoltare MP3, AAC e FLAC con e senza ReplayGain. Controllare i passaggi tra tracce consecutive di un album dal vivo, i picchi e il volume durante le dissolvenze.
-- [ ] Provare con cuffie Bluetooth, cambio Wi-Fi/rete mobile e timer di spegnimento. Registrare eventuali pause e differenze di livello prima della distribuzione.
+- [ ] Provare con cuffie Bluetooth, cambio Wi-Fi/rete mobile e timer di spegnimento. Registrare eventuali pause e differenze di livello sulla versione distribuita.
 
 ## Come si usa BaldMusic oggi
 
