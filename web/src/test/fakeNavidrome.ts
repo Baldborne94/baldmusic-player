@@ -43,6 +43,7 @@ export class FakeNavidrome {
   onDisk: Song[] = [];
   /** Le richieste di stato prima che la scansione finisca. */
   scanRounds = 0;
+  lastScan?: string;
   private scanning = false;
   /** Metodi che rispondono con un errore, per provare i casi storti. */
   failing = new Set<string>();
@@ -165,7 +166,7 @@ export class FakeNavidrome {
           this.songs = [...this.songs, ...this.onDisk];
           this.onDisk = [];
         }
-        return ok({ scanStatus: { scanning: this.scanning, count: this.songs.length } });
+        return ok({ scanStatus: { scanning: this.scanning, lastScan: this.lastScan, count: this.songs.length } });
       }
       default:
         return fail(0, `Metodo non previsto dal server finto: ${method}`);

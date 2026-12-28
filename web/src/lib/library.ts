@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 import { replaceCopies, type DuplicateGroup } from "./cleanup";
 import { collectionComment, collectionFolders, deletedInStore, deletedStoreComment, DELETED_STORE_NAME, folderOf, isRealPath, planFollow, planSync, type CollectionsState } from "./collections";
 import { scanAndWait } from "./scan";
-import { getClient } from "./session";
+import { catalog, clearCache, saveSummary, summary } from "./libraryCache";
+import { getClient, onSessionChange } from "./session";
 import type { Playlist, Song, SubsonicClient } from "./subsonic";
 import { addRecords, putBack, reconcile, type TrashRecord } from "./trash";
 
@@ -35,10 +36,12 @@ interface LibraryState {
   likedSongs: Song[];
   playlists: Playlist[];
   loaded: boolean;
+  stale?: boolean;
   collections: CollectionsStatus;
 }
 
-let state: LibraryState = { scan: { state: "idle" }, liked: new Set(), likedSongs: [], playlists: [], loaded: false, collections: { state: "idle", missing: [] } };
+const initial: LibraryState = { scan: { state: "idle" }, liked: new Set(), likedSongs: [], playlists: [], loaded: false, collections: { state: "idle", missing: [] } };
+let state = initial;
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<LibraryState>) {
@@ -61,17 +64,22 @@ export function getLibraryState(): LibraryState {
   return state;
 }
 
-export async function refreshLibrary(): Promise<void> {
+let revision = 0;
+export async function refreshLibrary(shared?: Promise<Playlist[]>): Promise<void> {
   const c = getClient();
   if (!c) return;
-  const [starred, playlists] = await Promise.all([c.starred().catch(() => null), c.playlists().catch(() => null)]);
+  const ticket = ++revision;
+  const [starred, playlists] = await Promise.all([c.starred().catch(() => null), (shared ?? c.playlists()).catch(() => null)]);
+  if (getClient() !== c || ticket !== revision) return;
   set({
     liked: starred ? new Set(starred.song.map((s) => s.id)) : state.liked,
     likedSongs: starred ? starred.song : state.likedSongs,
     // L'elenco delle raccolte eliminate è una playlist solo per l'app: non si mostra.
     playlists: playlists ? playlists.filter((p) => deletedInStore(p) === null) : state.playlists,
     loaded: true,
+    stale: !starred || !playlists,
   });
+  if (starred && playlists) saveSummary(c, { playlists: state.playlists, likedSongs: state.likedSongs });
 }
 
 let scanning: Promise<void> | null = null;
@@ -82,10 +90,9 @@ let scanning: Promise<void> | null = null;
  * Una sola per volta.
  */
 export function updateLibrary(full = false, sleep?: (ms: number) => Promise<void>): Promise<void> {
-  scanning ??= doUpdate(full, sleep).finally(() => {
-    scanning = null;
-  });
-  return scanning;
+  if (scanning) return scanning;
+  const task = doUpdate(full, sleep).finally(() => { if (scanning === task) scanning = null; });
+  return scanning = task;
 }
 
 async function doUpdate(full: boolean, sleep?: (ms: number) => Promise<void>): Promise<void> {
@@ -93,12 +100,17 @@ async function doUpdate(full: boolean, sleep?: (ms: number) => Promise<void>): P
   if (!c) return;
   set({ scan: { state: "scanning", full, count: 0 } });
   try {
-    const count = await scanAndWait(c, full, (n) => set({ scan: { state: "scanning", full, count: n } }), sleep);
+    const count = await scanAndWait(c, full, (n) => getClient() === c && set({ scan: { state: "scanning", full, count: n } }), sleep);
+    if (getClient() !== c) return;
     set({ scan: { state: "syncing" } });
+    if (syncing) await syncing;
+    if (getClient() !== c) return;
     await syncCollections();
-    await refreshLibrary();
+    if (getClient() !== c) return;
+    if (state.collections.state === "error") throw new Error(state.collections.error);
     set({ scan: { state: "done", count } });
   } catch (e) {
+    if (getClient() !== c) return;
     set({ scan: { state: "error", error: e instanceof Error ? e.message : String(e) } });
   }
 }
@@ -212,19 +224,42 @@ let syncing: Promise<void> | null = null;
 
 /** Allinea le raccolte alle cartelle della musica sul server. Una sola volta per volta. */
 export function syncCollections(): Promise<void> {
-  syncing ??= doSync().finally(() => {
-    syncing = null;
-  });
-  return syncing;
+  return beginSync(false);
 }
 
-async function doSync(): Promise<void> {
+let owner = getClient();
+onSessionChange(() => {
+  if (owner) clearCache(owner);
+  owner = getClient();
+  syncing = scanning = null;
+  lastIndex = lastPaths = null;
+  lastFolders = new Map();
+  set({ ...initial, stale: false });
+});
+
+export function openLibrary() {
+  return beginSync(true);
+}
+
+function beginSync(automatic: boolean): Promise<void> {
+  if (syncing) return syncing;
+  const task = doSync(automatic).finally(() => { if (syncing === task) syncing = null; });
+  return syncing = task;
+}
+
+async function doSync(automatic: boolean): Promise<void> {
   const c = getClient();
   if (!c) return;
   set({ collections: { ...state.collections, state: "syncing" } });
   lastPaths = null;
+  const cached = automatic && summary(c);
+  if (cached) set({ stale: true, likedSongs: cached.likedSongs, playlists: cached.playlists, liked: new Set(cached.likedSongs.map(s => s.id)) });
+  const lists = c.playlists();
+  const refresh = refreshLibrary(lists);
+  let changed = false;
   try {
-    const [songs, all] = await Promise.all([c.allSongs(), c.playlists()]);
+    const [songs, all] = await Promise.all([catalog(c, automatic), lists, refresh]);
+    if (getClient() !== c) return;
     lastFolders = collectionFolders(songs);
     const inFolder = new Map<string, string>();
     for (const [folder, ids] of lastFolders) for (const id of ids) inFolder.set(id, folder);
@@ -232,27 +267,34 @@ async function doSync(): Promise<void> {
     lastPaths = new Set(songs.flatMap((s) => (s.path ? [s.path] : [])));
     const deleted = new Set(all.flatMap((p) => deletedInStore(p) ?? []));
     let playlists = all.filter((p) => deletedInStore(p) === null);
-    await restoreIntoCollections(c, songs, playlists);
+    changed = await restoreIntoCollections(c, songs, playlists);
+    if (getClient() !== c) return;
     if (lastFolders.size === 0) {
       const fake = songs.length > 0 && !songs.some((s) => s.path && isRealPath(s.path));
       set({ collections: { state: fake ? "noRealPath" : "ready", missing: [] } });
       return;
     }
     const saved = loadState(c);
+    const original = playlists;
     playlists = await followMovedFolders(c, songs, playlists, deleted, saved);
+    if (getClient() !== c) return;
     const plan = planSync(lastFolders, playlists, saved, deleted);
+    changed ||= original !== playlists || !!(plan.create.length || plan.add.length || plan.newlyDeleted.length);
     for (const k of plan.create) await createFromFolder(c, k.folder, k.songIds);
     for (const a of plan.add) {
       const have = new Set((await c.playlist(a.playlistId)).entry?.map((s) => s.id));
       await addInChunks(c, a.playlistId, a.songIds.filter((id) => !have.has(id)));
     }
     if (plan.newlyDeleted.length) await rememberDeleted(c, plan.newlyDeleted, []);
+    if (getClient() !== c) return;
     saveState(c, plan.state);
+    if (changed) await refreshLibrary();
+    if (getClient() !== c) return;
     set({ collections: { state: "ready", missing: plan.missing, deleted: plan.deleted } });
   } catch (e) {
+    if (getClient() !== c) return;
     set({ collections: { ...state.collections, state: "error", error: e instanceof Error ? e.message : String(e) } });
   }
-  await refreshLibrary();
 }
 
 /**
@@ -286,6 +328,7 @@ async function followMovedFolders(c: SubsonicClient, songs: Song[], playlists: P
   if (moved.size) {
     // Preferiti e playlist di adesso, non quelli di prima dell'allineamento.
     await refreshLibrary();
+    if (getClient() !== c) return playlists;
     await moveSongs(c, moved, new Set(follows.map((f) => f.playlistId)));
   }
   return c.playlists().then((ps) => ps.filter((p) => deletedInStore(p) === null));
@@ -461,9 +504,10 @@ export async function checkTrash(): Promise<Set<string>> {
  * della loro cartella al posto della copia che li aveva sostituiti, come restoreInto sul
  * telefono. Gli altri brani tornati rientrano con l'allineamento delle cartelle.
  */
-async function restoreIntoCollections(c: SubsonicClient, songs: Song[], playlists: Playlist[]): Promise<void> {
+async function restoreIntoCollections(c: SubsonicClient, songs: Song[], playlists: Playlist[]): Promise<boolean> {
   const saved = loadTrashed(c);
-  if (saved.length === 0) return;
+  if (saved.length === 0) return false;
+  let changed = false;
   const idOf = new Map(songs.flatMap((s) => (s.path ? [[s.path, s.id] as const] : [])));
   const { records, restored } = reconcile(saved, new Set(idOf.keys()));
   for (const r of restored) {
@@ -473,9 +517,13 @@ async function restoreIntoCollections(c: SubsonicClient, songs: Song[], playlist
     if (!pl || !r.keptId) continue;
     const ids = ((await c.playlist(pl.id)).entry ?? []).map((s) => s.id);
     const next = putBack(ids, id, r.keptId, lastFolders.get(folder!)!);
-    if (next) await c.replacePlaylistSongs(pl.id, next);
+    if (next) {
+      await c.replacePlaylistSongs(pl.id, next);
+      changed = true;
+    }
   }
   saveTrashed(c, records);
+  return changed;
 }
 
 /** Ricerche recenti, solo su questo dispositivo. */

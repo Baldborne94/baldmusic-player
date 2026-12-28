@@ -220,27 +220,45 @@ export function parseResponse(body: unknown): Raw {
 
 /** A che punto è la scansione della musica di Navidrome: [count] i brani letti finora. */
 export interface ScanStatus {
+  lastScan?: string;
   scanning: boolean;
   count: number;
 }
 
 function scanStatusOf(r: Raw): ScanStatus {
-  const s = (r.scanStatus ?? {}) as { scanning?: boolean; count?: number };
-  return { scanning: s.scanning === true, count: Number(s.count ?? 0) || 0 };
+  const s = (r.scanStatus ?? {}) as { scanning?: boolean; count?: number; lastScan?: string };
+  return { lastScan: typeof s.lastScan === "string" && s.scanning === false ? s.lastScan : undefined, scanning: s.scanning === true, count: Number(s.count ?? 0) || 0 };
 }
 
 export class SubsonicClient {
+  private readonly session = new AbortController();
+  close() {
+    this.session.abort();
+  }
+
   constructor(readonly creds: Credentials) {}
 
   private async call(method: string, params?: Record<string, string | number | boolean | undefined>): Promise<Raw> {
-    let res: Response;
+    return this.request(buildUrl(this.creds, method, params));
+  }
+
+  private async request(url: string): Promise<Raw> {
+    const timeout = AbortSignal.timeout(20000);
+    const signal = AbortSignal.any([timeout, this.session.signal]);
+    let body: unknown;
     try {
-      res = await fetch(buildUrl(this.creds, method, params));
-    } catch {
-      throw new SubsonicError("Server non raggiungibile. È acceso? Il VPN (Tailscale) è attivo?");
+      const res = await fetch(url, { signal });
+      if (!res.ok) throw new SubsonicError(`Il server ha risposto ${res.status}`);
+      body = await res.json();
+    } catch (e) {
+      if (e instanceof SubsonicError) throw e;
+      if (e instanceof SyntaxError) throw new SubsonicError("Risposta non valida. Controlla l’indirizzo di Navidrome.");
+      if (this.session.signal.aborted) throw new SubsonicError("Sessione terminata.");
+      if (timeout.aborted) throw new SubsonicError("Tempo scaduto dopo 20 secondi. Verifica la connessione al NAS.");
+      if (typeof navigator !== "undefined" && navigator.onLine === false) throw new SubsonicError("Dispositivo offline. Riconnettiti e riprova.");
+      throw new SubsonicError("Server non raggiungibile. Apri l’indirizzo del server nel browser e verifica Tailscale e la VPN del browser.");
     }
-    if (!res.ok) throw new SubsonicError(`Il server ha risposto ${res.status}`);
-    return parseResponse(await res.json());
+    return parseResponse(body);
   }
 
   async ping(): Promise<void> {
@@ -377,14 +395,7 @@ export class SubsonicClient {
   /** Come call(), ma con parametri ripetuti (songId=…&songId=…). */
   private async callMulti(method: string, params: Record<string, string | number | boolean | undefined>, extra: URLSearchParams): Promise<Raw> {
     const url = `${buildUrl(this.creds, method, params)}&${extra.toString()}`;
-    let res: Response;
-    try {
-      res = await fetch(url);
-    } catch {
-      throw new SubsonicError("Server non raggiungibile");
-    }
-    if (!res.ok) throw new SubsonicError(`Il server ha risposto ${res.status}`);
-    return parseResponse(await res.json());
+    return this.request(url);
   }
 
   async starred(): Promise<SearchResult> {

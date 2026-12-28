@@ -20,6 +20,11 @@ function read(): SubsonicClient | null {
 
 let client = read();
 
+const changes = new Set<() => void>();
+export function onSessionChange(listener: () => void) {
+  changes.add(listener);
+}
+
 export function saveCredentials(creds: Credentials | null): void {
   try {
     if (creds) localStorage.setItem(KEY, JSON.stringify(creds));
@@ -27,7 +32,9 @@ export function saveCredentials(creds: Credentials | null): void {
   } catch {
     // Archiviazione bloccata (navigazione privata): la sessione dura finché resta aperta la scheda.
   }
+  client?.close();
   client = creds ? new SubsonicClient(creds) : null;
+  changes.forEach((notify) => notify());
   listeners.forEach((l) => l());
 }
 
