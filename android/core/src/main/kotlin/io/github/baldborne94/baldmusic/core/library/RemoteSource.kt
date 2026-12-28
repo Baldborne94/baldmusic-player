@@ -58,6 +58,9 @@ class RemoteSource(
     override val title = "Server"
 
     /** Il mix casuale cambia a ogni richiesta: si tiene l'ultimo per ricostruire la coda. */
+    @Volatile private var shared = emptyMap<String, Song>()
+    fun rememberShared(songs: List<Song>) { shared = songs.associateBy { it.id } }
+
     @Volatile private var lastRandom: List<Song> = emptyList()
 
     override suspend fun sections() = listOfNotNull(
@@ -265,7 +268,7 @@ class RemoteSource(
     override suspend fun track(id: MediaId): LibraryNode? {
         val songId = id.id ?: return null
         // Scaricato: si suona senza chiedere niente al server (anche senza rete).
-        val song = offline().song(songId) ?: lastRandom.firstOrNull { it.id == songId } ?: runCatching { client.song(songId) }.getOrNull() ?: return null
+        val song = offline().song(songId) ?: shared[songId] ?: lastRandom.firstOrNull { it.id == songId } ?: runCatching { client.song(songId) }.getOrNull() ?: return null
         return songNode(song, id.parent)
     }
 

@@ -32,6 +32,7 @@ export const ok = (body: Body = {}) => ({ "subsonic-response": { status: "ok", v
 export const fail = (code: number, message: string) => ({ "subsonic-response": { status: "failed", version: "1.16.1", error: { code, message } } });
 
 export class FakeNavidrome {
+  playQueue?: unknown;
   songs: Song[];
   playlists: FakePlaylist[];
   starred: Set<string>;
@@ -77,6 +78,11 @@ export class FakeNavidrome {
     this.calls.push({ method, params: q });
     if (this.failing.has(method)) return fail(0, `Errore finto su ${method}`);
     switch (method) {
+      case "savePlayQueue":
+        this.playQueue = { current: q.get("current"), position: Number(q.get("position")), entry: q.getAll("id").map(id => ({ id, title: id })) };
+        return ok();
+      case "getPlayQueue":
+        return ok({ playQueue: this.playQueue });
       case "ping":
         return ok();
       case "getPlaylists":

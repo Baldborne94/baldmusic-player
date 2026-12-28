@@ -29,6 +29,26 @@ async function open(storage: Storage = memoryStorage(), init: FakeInit = {}) {
   return { ...mod, server, storage };
 }
 
+it("trasferisce ordine, duplicati e millisecondi", async () => {
+  const p = await open();
+  p.player.play(list("a", "b", "a"));
+  audioOf("a")!.ready(200).at(42.125);
+  await p.player.transfer(false);
+  expect(p.server.callsOf("savePlayQueue")[0].params.getAll("id")).toEqual(["a", "b", "a"]);
+  p.player.clear();
+  await p.player.transfer(true);
+  expect(p.usePlayer().position).toBe(42.125);
+  expect(p.usePlayer().queue.entries.map(e => e.song.id)).toEqual(["a", "b", "a"]);
+});
+
+it("conserva la coda locale se manca quella remota", async () => {
+  const p = await open();
+  p.player.play(list("a"));
+  const before = p.usePlayer().queue;
+  await expect(p.player.transfer(true)).rejects.toThrow("Nessuna coda");
+  expect(p.usePlayer().queue).toBe(before);
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

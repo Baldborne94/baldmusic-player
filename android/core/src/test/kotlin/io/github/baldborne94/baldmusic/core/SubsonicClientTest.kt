@@ -18,6 +18,21 @@ import kotlin.test.assertFailsWith
 class SubsonicClientTest {
     private val server = MockWebServer()
 
+    @Test fun sharedQueueRoundTrip() = runTest {
+        reply("""{"subsonic-response":{"status":"ok"}}""")
+        client().saveQueue(listOf("b","a","b"), 42001)
+        val url = server.takeRequest().url
+        assertEquals(listOf("b","a","b"), url.queryParameterValues("id"))
+        assertEquals("b", url.queryParameter("current"))
+        assertEquals("42001", url.queryParameter("position"))
+        reply("""{"subsonic-response":{"status":"ok","playQueue":{"current":"b","position":42001,"entry":[{"id":"a"},{"id":"b"},{"id":"c"}]}}}""")
+        val q = client().sharedQueue()!!
+        assertEquals(listOf("b","c"), q.entry.map { it.id })
+        assertEquals(42001L, q.position)
+        reply("""{"subsonic-response":{"status":"ok"}}""")
+        assertEquals(null, client().sharedQueue())
+    }
+
     @BeforeTest fun start() = server.start()
     @AfterTest fun stop() = server.close()
 

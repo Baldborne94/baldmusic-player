@@ -53,6 +53,22 @@ Pubblicata con [PR #98](https://github.com/Baldborne94/baldmusic-player/pull/98)
 - [ ] Su Firefox, telefono e Android Auto ascoltare MP3, AAC e FLAC con e senza ReplayGain. Controllare i passaggi tra tracce consecutive di un album dal vivo, i picchi e il volume durante le dissolvenze.
 - [ ] Provare con cuffie Bluetooth, cambio Wi-Fi/rete mobile e timer di spegnimento. Registrare eventuali pause e differenze di livello sulla versione distribuita.
 
+## Consolidamento · fase 4 · 29 dicembre 2026
+
+Implementazione locale su main, ancora da pubblicare. La distribuzione rimane alla fase 3.
+
+- In Impostazioni usare **Salva sul server** sul dispositivo di partenza e **Riprendi dal server** sul secondo, con lo stesso account Navidrome. Il salvataggio sostituisce la coda condivisa dell’account. La ripresa sostituisce quella locale e avvia la musica. Mettere in pausa il primo dispositivo se necessario.
+- Web e Android usano savePlayQueue e getPlayQueue. Trasferiscono il brano corrente, la posizione in millisecondi e i successivi in ordine di lista, fino a 100 brani del server in totale. Sono esclusi file locali, podcast e impostazioni del lettore.
+- Android **Solo scaricati** ricostruisce la coda restante dai download disponibili e conserva la posizione se il brano attuale è scaricato. Se la selezione è vuota lascia la coda invariata. La scansione interna esclude i file audio vuoti.
+- Web offline mostra l’ultimo riepilogo di playlist e preferiti dell’account anche oltre i 15 minuti. La riproduzione web richiede ancora la rete.
+- Build web e Android release riuscite. Superati 620 test core e 285 web. Server simulato per coda e posizione. Due esecuzioni Playwright con 29/31 ciascuna e guasti intermittenti su localhost, incluso il caricamento del CSS. Ultima suite con una riprova come in CI, 27 riusciti subito e 4 al secondo tentativo.
+
+### Collaudo da completare
+
+- [ ] Pubblicare e verificare su Navidrome NAS con un account di prova. Scambiare la coda in entrambe le direzioni, controllare duplicati, un solo brano, posizione, cambio account, coda assente e rete interrotta.
+- [ ] Provare Android in modalità aereo con download misti, memoria esterna e riavvio. Verificare su Firefox il riepilogo offline e il successivo aggiornamento online.
+- [ ] Tenere attivo Navidrome sul PC. Restano aperti il confronto dei dati migrati e la prova di ripristino.
+
 ## Come si usa BaldMusic oggi
 
 - **Il NAS ospita la libreria condivisa**. Android mantiene anche file locali e download offline.

@@ -20,6 +20,17 @@ export function Settings() {
   const { replayGain: rg, crossfade, autoplay } = usePlayer();
   const lib = useLibrary();
   const theme = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function transfer(load: boolean) {
+    setBusy(true);
+    try {
+      await player.transfer(load);
+      setMessage(load ? "Coda ricevuta." : "Coda salvata sul server.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Trasferimento non riuscito.");
+    } finally { setBusy(false); }
+  }
   const [status, setStatus] = useState<string | null>(null);
   if (!client) return null;
   const { url, user } = client.creds;
@@ -39,6 +50,15 @@ export function Settings() {
       <header className="page-head">
         <h1>Impostazioni</h1>
       </header>
+      <div className="panel">
+        <h2>Continua su un altro dispositivo</h2>
+        <p>Salva sostituisce la coda sul server dal brano attuale in avanti (massimo 100). Riprendi sostituisce la coda locale e avvia la musica.</p>
+        <div className="actions">
+          <button className="btn" disabled={busy} onClick={() => transfer(false)}>Salva sul server</button>
+          <button className="btn" disabled={busy} onClick={() => transfer(true)}>Riprendi dal server</button>
+        </div>
+        <p role="status">{busy ? "Trasferimento…" : message}</p>
+      </div>
       <div className="panel">
         <h2>Server</h2>
         <p>
