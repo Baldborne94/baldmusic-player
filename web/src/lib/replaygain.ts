@@ -27,11 +27,14 @@ export const PREAMP_DB = 4;
  */
 export function replayGainVolume(rg: ReplayGain | undefined, mode: ReplayGainMode, fromAlbum = true): number {
   if (!rg || mode === "off") return 1;
-  const album = rg.albumGain !== undefined && rg.albumGain !== null;
-  const track = rg.trackGain !== undefined && rg.trackGain !== null;
-  const useAlbum = mode === "album" && album && (fromAlbum || !track);
-  const [gain, peak] = useAlbum ? [rg.albumGain, rg.albumPeak] : track ? [rg.trackGain, rg.trackPeak] : [rg.albumGain, rg.albumPeak];
-  if (gain === undefined || gain === null) return 1;
+  const album = Number.isFinite(rg.albumGain);
+  const track = Number.isFinite(rg.trackGain);
+  if (!album && !track) return 1;
+  const useAlbum = album && (!track || (mode === "album" && fromAlbum));
+  const gain = useAlbum ? rg.albumGain! : rg.trackGain!;
+  const validPeak = (n?: number) => n !== undefined && Number.isFinite(n) && n > 0 ? n : undefined;
+  const peak = useAlbum ? validPeak(rg.albumPeak) ?? validPeak(rg.trackPeak)
+    : validPeak(rg.trackPeak) ?? validPeak(rg.albumPeak);
   let v = Math.pow(10, (gain + PREAMP_DB) / 20);
   if (peak && peak > 0) v = Math.min(v, 1 / peak);
   return Math.max(0, Math.min(1, v));

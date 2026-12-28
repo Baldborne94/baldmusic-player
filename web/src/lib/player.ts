@@ -7,7 +7,7 @@ import { replayGainVolume, storedReplayGainMode, storeReplayGainMode, type Repla
 import * as L from "./listening";
 import { songRadio } from "./radio";
 import { restore, snapshot } from "./resume";
-import { getClient } from "./session";
+import { getClient, onSessionChange } from "./session";
 import type { Song, SubsonicClient } from "./subsonic";
 
 // Il player: un solo <audio> per tutta l'app, la coda pura di queue.ts,
@@ -38,8 +38,8 @@ const VOLUME_KEY = "baldmusic.volume";
 
 function storedVolume(): number {
   try {
-    const v = Number(localStorage.getItem(VOLUME_KEY));
-    return Number.isFinite(v) && v > 0 && v <= 1 ? v : 1;
+    const v = Number(localStorage.getItem(VOLUME_KEY) ?? 1);
+    return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 1;
   } catch {
     return 1;
   }
@@ -163,6 +163,44 @@ let spare: HTMLAudioElement | null = null;
 let spareUid: number | null = null;
 const PRELOAD_SECONDS = 30;
 
+// Riprendi lo stesso stream senza ricreare la coda o contare di nuovo l'ascolto.
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+const retryDelays = [1000, 2500, 5000];
+
+function cancelRetry() {
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimer = null;
+  retries = 0;
+}
+onSessionChange(cancelRetry);
+
+function recoverNetwork(a: HTMLAudioElement): boolean {
+  if (retryTimer !== null) return true;
+  if (!state.playing || retries >= retryDelays.length) return false;
+  const uid = loadedUid;
+  const position = finite(a.currentTime) || state.position;
+  set({ buffering: true, error: null });
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (a !== audio || loadedUid !== uid || !a.src) return;
+    a.load();
+    if (position > 0) a.currentTime = position;
+    playCurrent(a);
+  }, retryDelays[retries++]);
+  return true;
+}
+
+function playCurrent(a: HTMLAudioElement) {
+  const uid = loadedUid;
+  a.play().catch((e: unknown) => {
+    if (a !== audio || loadedUid !== uid || retryTimer !== null) return;
+    if (e instanceof DOMException && e.name === "AbortError") return;
+    endCrossfade();
+    set({ playing: false, buffering: false, error: e instanceof DOMException && e.name === "NotAllowedError" ? null : "Riproduzione non riuscita" });
+  });
+}
+
 function makeAudio(): HTMLAudioElement {
   const a = new Audio();
   a.preload = "auto";
@@ -170,7 +208,8 @@ function makeAudio(): HTMLAudioElement {
   const on = (type: string, f: () => void) => a.addEventListener(type, () => a === audio && f());
   on("play", () => set({ playing: true, error: null }));
   on("pause", () => {
-    set({ playing: false });
+    if (retryTimer !== null) return;
+    set({ playing: false, buffering: false });
     saveQueue();
   });
   on("waiting", () => set({ buffering: true }));
@@ -181,7 +220,12 @@ function makeAudio(): HTMLAudioElement {
   on("ended", () => advance(true));
   on("error", () => {
     if (!a.src) return;
-    set({ playing: false, buffering: false, error: "Impossibile riprodurre questo brano" });
+    endCrossfade();
+    if (a.error?.code === 2 && recoverNetwork(a)) return;
+    cancelRetry();
+    set({ playing: false, buffering: false, error: a.error?.code === 2
+      ? "Connessione interrotta. Verifica la rete e premi Riproduci per riprovare."
+      : "Impossibile riprodurre questo brano" });
   });
   return a;
 }
@@ -210,6 +254,8 @@ function preloadNext(): void {
 let fadingOut: HTMLAudioElement | null = null;
 let fadeTimer: ReturnType<typeof setInterval> | null = null;
 let crossIn = 1;
+let crossOut = 0;
+let outgoingGain = 1;
 
 /** Negli ultimi secondi, se le regole lo permettono e il brano dopo è pronto, si comincia a sfumare. */
 function maybeCrossfade(a: HTMLAudioElement): void {
@@ -225,7 +271,7 @@ function maybeCrossfade(a: HTMLAudioElement): void {
   const sameAlbum = !!cur?.albumId && cur.albumId === next.song.albumId;
   if (!crossfadeApplies(secs, a.duration, inSequence(sameAlbum, cur?.discNumber, cur?.track, next.song.discNumber, next.song.track))) return;
   // Il brano dopo dev'essere già caricato: altrimenti si passa normalmente, senza buchi.
-  if (!spare || spareUid !== next.uid || spare.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+  if (!spare || spare.error || spareUid !== next.uid || spare.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
   startCrossfade(i, Math.max(remaining, 0.5));
 }
 
@@ -234,7 +280,9 @@ function startCrossfade(index: number, seconds: number): void {
   // Il brano che sfuma è finito: sentito.
   noteLeft(true, true);
   const old = el();
-  const outVol = old.volume;
+  cancelRetry();
+  outgoingGain = currentGain();
+  crossOut = 1;
   fadingOut = old;
   audio = spare;
   spare = null;
@@ -247,13 +295,13 @@ function startCrossfade(index: number, seconds: number): void {
   getClient()?.scrobble(entry.song.id, false).catch(() => {});
   updateMediaSession();
   maybeContinue();
-  el().play().catch(() => {});
+  playCurrent(el());
   const t0 = performance.now();
   fadeTimer = setInterval(() => {
     const t = (performance.now() - t0) / (seconds * 1000);
     if (t >= 1) return endCrossfade();
     const [out, inn] = crossfadeGains(t);
-    old.volume = outVol * out;
+    crossOut = out;
     crossIn = inn;
     applyVolume();
   }, 50);
@@ -278,6 +326,10 @@ function endCrossfade(): void {
 /** Se il brano da suonare è quello già caricato in anticipo, lo si scambia con l'attuale. */
 function swapToSpare(uid: number): boolean {
   if (!spare || spareUid !== uid) return false;
+  if (spare.error) {
+    spareUid = null;
+    return false;
+  }
   const old = el();
   audio = spare;
   spare = old;
@@ -291,11 +343,16 @@ function swapToSpare(uid: number): boolean {
 const finite = (n: number) => (Number.isFinite(n) ? n : 0);
 
 /** Il volume scelto dall'utente per quello del ReplayGain del brano in corso. */
-function applyVolume(): void {
+function currentGain(): number {
   // Il guadagno dell'album solo ascoltando un disco: in una raccolta ogni brano al suo livello.
   const entry = state.queue.entries[state.queue.index];
   const fromAlbum = !!state.from?.id.startsWith("album/") && !entry?.added;
-  el().volume = state.volume * replayGainVolume(entry?.song.replayGain, state.replayGain, fromAlbum) * crossIn;
+  return replayGainVolume(entry?.song.replayGain, state.replayGain, fromAlbum);
+}
+
+function applyVolume(): void {
+  if (fadingOut) fadingOut.volume = state.volume * outgoingGain * crossOut;
+  el().volume = state.volume * currentGain() * crossIn;
 }
 
 function onTime(): void {
@@ -303,7 +360,6 @@ function onTime(): void {
   set({ position: a.currentTime });
   updatePositionState();
   if (a.duration > 0 && a.duration - a.currentTime < PRELOAD_SECONDS) preloadNext();
-  maybeCrossfade(a);
   if (!a.paused && Date.now() - savedAt > 10_000) saveQueue();
   // Come sul telefono: un ascolto conta (più ascoltati, mix) solo quando non è più un salto.
   const song = Q.current(state.queue);
@@ -311,6 +367,8 @@ function onTime(): void {
     scrobbled = true;
     getClient()?.scrobble(song.id, true).catch(() => {});
   }
+  // La sfumatura cambia il brano corrente: prima registra il tempo di quello uscente.
+  if (!a.paused) maybeCrossfade(a);
 }
 
 function load(autoplay: boolean): void {
@@ -319,17 +377,19 @@ function load(autoplay: boolean): void {
   const entry = state.queue.entries[state.queue.index];
   const a = el();
   if (!entry) {
+    cancelRetry();
     a.pause();
     a.removeAttribute("src");
     a.load();
     loadedUid = null;
-    set({ playing: false, position: 0, duration: 0 });
+    set({ playing: false, buffering: false, position: 0, duration: 0, error: null });
     updateMediaSession();
     return;
   }
   const client = getClient();
   if (!client) return;
   if (loadedUid !== entry.uid) {
+    cancelRetry();
     loadedUid = entry.uid;
     scrobbled = false;
     if (!swapToSpare(entry.uid)) el().src = client.streamUrl(entry.song.id);
@@ -346,15 +406,7 @@ function load(autoplay: boolean): void {
   if (autoplay) {
     set({ buffering: true });
     // el(), non a: dopo lo scambio suona l'<audio> preparato in anticipo.
-    const a = el();
-    a.play().catch((e: unknown) => {
-      // AbortError: un altro brano (o una pausa) ha preso il suo posto mentre partiva: niente errore.
-      if (e instanceof DOMException && e.name === "AbortError") return;
-      // Il brano di adesso è già un altro: l'errore non è suo.
-      if (a !== audio || state.queue.entries[state.queue.index]?.uid !== entry.uid) return;
-      // NotAllowedError: il browser vuole un gesto dell'utente prima di suonare.
-      set({ playing: false, buffering: false, error: e instanceof DOMException && e.name === "NotAllowedError" ? null : "Riproduzione non riuscita" });
-    });
+    playCurrent(el());
   }
 }
 
@@ -411,8 +463,7 @@ function advance(auto: boolean): void {
   }
   const i = Q.nextIndex(state.queue, auto);
   if (i === null) {
-    el().pause();
-    set({ playing: false });
+    player.pause();
     return;
   }
   if (i === state.queue.index) {
@@ -420,7 +471,8 @@ function advance(auto: boolean): void {
     const a = el();
     a.currentTime = 0;
     scrobbled = false;
-    a.play().catch(() => {});
+    cancelRetry();
+    playCurrent(a);
     return;
   }
   goTo(i, true, auto);
@@ -459,18 +511,27 @@ export const player = {
     }, minutes * 60_000);
   },
   toggle(): void {
-    if (el().paused) player.resume();
+    if (retryTimer !== null) player.pause();
+    else if (el().paused) player.resume();
     else player.pause();
   },
   resume(): void {
     const a = el();
     if (!Q.current(state.queue)) return;
-    if (!a.src) load(true);
-    else a.play().catch(() => {});
+    cancelRetry();
+    if (!a.src) return load(true);
+    if (a.error) {
+      const position = state.position;
+      a.load();
+      if (position > 0) a.currentTime = position;
+    }
+    playCurrent(a);
   },
   pause(): void {
+    cancelRetry();
     endCrossfade();
     el().pause();
+    set({ playing: false, buffering: false });
   },
   next(): void {
     advance(false);
@@ -487,8 +548,16 @@ export const player = {
     goTo(i, false, false);
   },
   seek(seconds: number): void {
+    if (!Number.isFinite(seconds)) return;
+    endCrossfade();
     const a = el();
-    if (a.src) a.currentTime = Math.max(0, Math.min(seconds, a.duration || seconds));
+    seconds = Math.max(0, Math.min(seconds, a.duration || seconds));
+    if (retryTimer !== null) {
+      set({ position: seconds });
+      player.resume();
+      return;
+    }
+    if (a.src) a.currentTime = seconds;
     else if (resumeAt) resumeAt = { ...resumeAt, position: Math.max(0, seconds) };
     set({ position: seconds });
   },
@@ -525,6 +594,7 @@ export const player = {
     maybeContinue();
   },
   setVolume(v: number): void {
+    if (!Number.isFinite(v)) return;
     const volume = Math.max(0, Math.min(1, v));
     set({ volume });
     applyVolume();

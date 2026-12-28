@@ -33,17 +33,17 @@ object Loudness {
      * intera faceva da «album»: le canzoni restavano più alte o più basse l'una dell'altra.
      */
     fun volume(rg: ReplayGain?, mode: ReplayGainMode, fromAlbum: Boolean = true): Float {
-        if (rg == null) return 1f
-        val (gain, peak) = when (mode) {
-            ReplayGainMode.OFF -> return 1f
-            ReplayGainMode.ALBUM -> if (rg.albumGain != null && (fromAlbum || rg.trackGain == null)) rg.albumGain to rg.albumPeak else rg.trackGain to rg.trackPeak
-            ReplayGainMode.TRACK -> if (rg.trackGain != null) rg.trackGain to rg.trackPeak else rg.albumGain to rg.albumPeak
-        }
-        // Un guadagno che non è un numero (tag rovinato) vale come mancante: NaN darebbe un volume
-        // NaN al player, e -Infinity il silenzio.
-        if (gain == null || !gain.isFinite()) return 1f
+        if (rg == null || mode == ReplayGainMode.OFF) return 1f
+        val album = rg.albumGain?.takeIf { it.isFinite() }
+        val track = rg.trackGain?.takeIf { it.isFinite() }
+        val useAlbum = album != null && (track == null || (mode == ReplayGainMode.ALBUM && fromAlbum))
+        val gain = (if (useAlbum) album else track) ?: return 1f
+        // Se manca il picco associato al guadagno, usa l'altro picco valido.
+        val tp = rg.trackPeak?.takeIf { it.isFinite() && it > 0f }
+        val ap = rg.albumPeak?.takeIf { it.isFinite() && it > 0f }
+        val peak = if (useAlbum) ap ?: tp else tp ?: ap
         var v = 10f.pow((gain + PREAMP_DB) / 20f)
-        if (peak != null && peak.isFinite() && peak > 0f) v = min(v, 1f / peak)
+        if (peak != null) v = min(v, 1f / peak)
         return v.coerceIn(0f, 1f)
     }
 

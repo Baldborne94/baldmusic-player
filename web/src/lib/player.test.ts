@@ -453,6 +453,39 @@ describe("player: dissolvenza", () => {
     expect(currentId(second.p)).toBe("a");
   });
 
+  it("il tempo del brano uscente non conta come ascolto di quello entrante", async () => {
+    const { p, a } = await fading(["x", "y"]);
+    a.at(195);
+    const plays = p.server.callsOf("scrobble").filter(c => c.params.get("submission") === "true");
+    expect(plays.map(c => c.params.get("id"))).toEqual(["a"]);
+  });
+
+  it("se il precaricamento fallisce riprova al cambio senza interrompere il primo brano", async () => {
+    const { p, a, b } = await fading(["x", "y"]);
+    Object.defineProperty(b, "error", { value: { code: 2 } });
+    a.at(195);
+    expect(currentId(p)).toBe("a");
+    a.end();
+    expect(currentId(p)).toBe("b");
+    expect(streamedId(a)).toBe("b");
+    expect(a.paused).toBe(false);
+  });
+
+  it("il muto agisce subito anche sul brano uscente e resta al cambio di volume", async () => {
+    const { p, a, b } = await fading(["x", "y"]);
+    a.at(195);
+    vi.advanceTimersByTime(1500);
+    p.player.setVolume(0);
+    expect([a.volume, b.volume]).toEqual([0, 0]);
+    vi.advanceTimersByTime(500);
+    expect([a.volume, b.volume]).toEqual([0, 0]);
+    p.player.setVolume(0.5);
+    expect(a.volume ** 2 + b.volume ** 2).toBeCloseTo(0.25);
+    p.player.seek(20);
+    expect(a.paused).toBe(true);
+    expect(b.volume).toBe(0.5);
+  });
+
   it("la pausa interrompe la sfumatura: il brano vecchio si ferma, il nuovo a volume pieno", async () => {
     const { p, a, b } = await fading(["x", "y"]);
     a.at(195);
@@ -487,5 +520,54 @@ describe("usePlayerSelect", () => {
     stop();
     a.end();
     expect(pick()).toBe("b");
+  });
+});
+
+describe("ripresa dello stream", () => {
+  async function disconnected() {
+    vi.useFakeTimers();
+    const p = await open();
+    p.player.play(list("a", "b"));
+    const a = audioOf("a")!.ready(200).at(155);
+    Object.defineProperty(a, "error", { value: { code: 2 } });
+    a.fire("error");
+    return { p, a };
+  }
+
+  it("riprende senza duplicare la registrazione sul server", async () => {
+    const { p, a } = await disconnected();
+    expect(p.getPlayerState().buffering).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(a.loads).toBe(1);
+    expect(a.currentTime).toBe(155);
+    a.ready(200).at(157);
+    expect(p.server.callsOf("scrobble").filter(c => c.params.get("submission") === "true")).toHaveLength(1);
+  });
+
+  it.each(["pause", "next", "clear"] as const)("annulla il recupero con %s", async action => {
+    const { p, a } = await disconnected();
+    p.player[action]();
+    const loads = a.loads;
+    vi.advanceTimersByTime(10000);
+    expect(a.loads).toBe(loads);
+    if (action !== "next") expect(p.getPlayerState().playing).toBe(false);
+  });
+
+  it("si ferma dopo tre tentativi", async () => {
+    const { p, a } = await disconnected();
+    for (const delay of [1000, 2500, 5000]) {
+      vi.advanceTimersByTime(delay);
+      a.fire("error");
+    }
+    vi.advanceTimersByTime(10000);
+    expect(a.loads).toBe(3);
+    expect(p.getPlayerState().error).toContain("Connessione interrotta");
+  });
+
+  it("il volume zero resta memorizzato", async () => {
+    const p = await open();
+    p.player.setVolume(0);
+    const next = await open(p.storage);
+    expect(next.getPlayerState().volume).toBe(0);
   });
 });
