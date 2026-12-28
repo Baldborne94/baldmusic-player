@@ -17,7 +17,10 @@ Revisione `b9d29e9`. Il rapporto tecnico locale distingue prove locali, pubblica
 
 ## Consolidamento · fase 2 · 28 dicembre 2026
 
-Implementazione sulla base `b9d29e9`. Il merge su main avvia i flussi di pubblicazione web e Android. Il collaudo sui dispositivi resta separato.
+Pubblicazione verificata il 29 dicembre 2026. [PR #97](https://github.com/Baldborne94/baldmusic-player/pull/97) integrata in `main` al commit `54c8517`. Entrambi i flussi GitHub Actions sono riusciti sulla PR e dopo il merge.
+
+- [x] [Web](https://baldborne94.github.io/baldmusic-player/) raggiungibile. Le impronte SHA-256 dei quattro asset pubblicati coincidono con la build locale.
+- [x] [Android 0.1.190](https://github.com/Baldborne94/baldmusic-player/releases/tag/apk-latest) verificato al rilascio. Manifesto e APK concordano su versione e dimensione (3.303.190 byte). Firma valida con lo stesso certificato della 0.1.188. Installazione su hardware ancora da provare.
 
 1. **Android** salva lo stato con sostituzione atomica prima e dopo ciascun blocco di 50 ascolti. Alla ripresa confronta i conteggi del NAS con quelli precedenti. Gli ascolti oltre il limite per brano restano in coda. Testati blocco interrotto, risposta persa e 51 ascolti dello stesso brano. Il confronto dei totali può essere ambiguo con ascolti simultanei da altri dispositivi o conteggi ritardati.
 2. **Cache web** separata per server e utente, durata 15 minuti, massimo 1,5 milioni di caratteri per voce. Mostra il riepilogo durante la verifica e segnala dati obsoleti. Al cambio utente annulla le richieste e rimuove la cache precedente.
