@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDuration } from "../lib/format";
 import { toggleLike, useLibrary } from "../lib/library";
 import { player, usePlayer } from "../lib/player";
@@ -98,6 +98,7 @@ export function QueueList() {
               >
                 <Cover id={e.song.coverArt} size={96} className="qrow__cover" />
                 <span className="qrow__text"><span className="qrow__title">{e.song.title}</span><span className="qrow__sub">{e.song.artist}</span></span>
+                <button className="icon-btn qrow__play" aria-label={"Riproduci " + e.song.title} onClick={() => player.jumpTo(i)}><Icon name="play" size={18} /></button>
                 <span className="qrow__dur">{formatDuration(e.song.duration)}</span>
                 <button className="icon-btn" onClick={() => player.removeAt(i)} aria-label="Togli dalla coda"><Icon name="close" size={16} /></button>
               </div>
@@ -111,50 +112,75 @@ export function QueueList() {
 }
 
 /** Player a schermo intero: sul telefono è il player, sul PC la vista "immersiva". */
-export function FullPlayer({ onClose }: { onClose: () => void }) {
+export function FullPlayer({ compact, initial, onClose }: { compact: boolean; initial: Exclude<Panel, null>; onClose: () => void }) {
+  const [view, setView] = useState(initial);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const origin = useRef<{ id: number; x: number; y: number } | null>(null);
   const s = usePlayer();
   const { liked } = useLibrary();
   const song = current(s.queue);
   const color = useCoverColor(song?.coverArt, song?.album ?? "");
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
   useEffect(() => {
     if (!song) onClose();
   }, [song, onClose]);
   if (!song) return null;
   const isLiked = liked.has(song.id);
   return (
-    <div className="full" style={{ "--np": color } as React.CSSProperties} role="dialog" aria-label="In riproduzione">
+    <dialog ref={dialog} onCancel={onClose} className="full" data-view={view} style={{ "--np": color } as React.CSSProperties} role="dialog" aria-label="In riproduzione">
       <header className="full__head">
         <button className="icon-btn" onClick={onClose} aria-label="Chiudi"><Icon name="down" size={30} /></button>
         <span className="full__from">
           <span>IN RIPRODUZIONE DA</span>
           <strong>{s.from?.label ?? song.album}</strong>
         </span>
-        <span style={{ width: 40 }} />
+        <div className="full__views" role="group" aria-label="Vista del lettore">
+          {([["now", compact ? "Copertina" : "Panoramica"], ["lyrics", "Testo"], ["queue", "Coda"]] as const).map(([id, label]) =>
+            <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+        </div>
       </header>
       <div className="full__body">
-        <div className="full__art"><Cover id={song.coverArt} size={800} /></div>
-        <div className="full__lyrics"><LyricsView big /></div>
+        <div className="full__art"
+          onTouchStart={({ touches }) => {
+            const t = touches[0];
+            origin.current = touches.length === 1 ? { id: t.identifier, x: t.clientX, y: t.clientY } : null;
+          }}
+          onTouchCancel={() => { origin.current = null; }}
+          onTouchEnd={({ changedTouches }) => {
+            const start = origin.current;
+            origin.current = null;
+            const t = changedTouches[0];
+            if (!start || start.id !== t.identifier) return;
+            const dx = t.clientX - start.x, dy = t.clientY - start.y;
+            if (Math.abs(dx) >= 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+              if (dx < 0) player.next();
+              else player.prev();
+            } else if (dy >= 80 && dy > 1.5 * Math.abs(dx)) onClose();
+          }}>
+          <Cover id={song.coverArt} size={800} />
+        </div>
+        {view === "queue" ? <div className="full__queue"><QueueList /></div> :
+          (view === "lyrics" || !compact) && <div className="full__lyrics"><LyricsView big /></div>}
       </div>
       <div className="full__meta">
         <div>
           <h2>{song.title}</h2>
           <p>{song.artist}</p>
         </div>
-        <button className={`icon-btn ${isLiked ? "is-on" : ""}`} onClick={() => toggleLike(song)}><Icon name={isLiked ? "heart" : "heartOutline"} size={28} /></button>
+        <button className={`icon-btn ${isLiked ? "is-on" : ""}`} aria-label={isLiked ? "Togli da Mi piace" : "Mi piace"} onClick={() => toggleLike(song)}><Icon name={isLiked ? "heart" : "heartOutline"} size={28} /></button>
       </div>
       <Seek position={s.position} duration={s.duration} />
       <div className="full__controls">
-        <button className={`icon-btn ${s.queue.unshuffled ? "is-on" : ""}`} onClick={player.toggleShuffle}><Icon name="shuffle" /></button>
-        <button className="icon-btn icon-btn--lg" onClick={player.prev}><Icon name="prev" size={36} /></button>
-        <button className="play-btn play-btn--lg" onClick={player.toggle}>{s.buffering ? <span className="spinner" /> : <Icon name={s.playing ? "pause" : "play"} size={34} />}</button>
-        <button className="icon-btn icon-btn--lg" onClick={player.next}><Icon name="next" size={36} /></button>
-        <button className={`icon-btn ${s.queue.repeat !== "off" ? "is-on" : ""}`} onClick={player.cycleRepeat}><Icon name={s.queue.repeat === "one" ? "repeatOne" : "repeat"} /></button>
+        <button className={`icon-btn ${s.queue.unshuffled ? "is-on" : ""}`} aria-label="Casuale" aria-pressed={!!s.queue.unshuffled} onClick={player.toggleShuffle}><Icon name="shuffle" /></button>
+        <button className="icon-btn icon-btn--lg" aria-label="Precedente" onClick={player.prev}><Icon name="prev" size={36} /></button>
+        <button className="play-btn play-btn--lg" aria-label={s.playing ? "Pausa" : "Riproduci"} onClick={player.toggle}>{s.buffering ? <span className="spinner" /> : <Icon name={s.playing ? "pause" : "play"} size={34} />}</button>
+        <button className="icon-btn icon-btn--lg" aria-label="Successivo" onClick={player.next}><Icon name="next" size={36} /></button>
+        <button className={`icon-btn ${s.queue.repeat !== "off" ? "is-on" : ""}`} aria-label={"Ripeti: " + s.queue.repeat} onClick={player.cycleRepeat}><Icon name={s.queue.repeat === "one" ? "repeatOne" : "repeat"} /></button>
       </div>
-    </div>
+    </dialog>
   );
 }

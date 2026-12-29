@@ -35,7 +35,9 @@ export function PlayerBar({ panel, setPanel, onExpand }: { panel: Panel; setPane
       </button>
 
       <div className="bar__song">
-        <Cover id={song.coverArt} size={96} className="bar__cover" />
+        <button className="bar__open" onClick={onExpand} aria-label="Apri il player">
+          <Cover id={song.coverArt} size={96} className="bar__cover" />
+        </button>
         <span className="bar__text">
           <a className="bar__title" href={song.albumId ? href({ name: "album", id: song.albumId }) : undefined}>{song.title}</a>
           <a className="bar__artist" href={song.artistId ? href({ name: "artist", id: song.artistId }) : undefined}>{song.artist}</a>

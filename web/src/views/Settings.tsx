@@ -178,6 +178,10 @@ export function Settings() {
         </div>
       </div>
       <div className="panel">
+        <h2>Gesti sullo schermo</h2>
+        <p>Tocca la copertina nella barra del lettore per ingrandirla. Sulla copertina grande scorri a sinistra per avanzare, a destra per tornare indietro o verso il basso per chiudere il lettore.</p>
+      </div>
+      <div className="panel">
         <h2>Scorciatoie da tastiera</h2>
         <ul className="keys">
           <li><kbd>Spazio</kbd> riproduci / pausa</li>
