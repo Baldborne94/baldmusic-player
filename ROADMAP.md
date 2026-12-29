@@ -76,13 +76,14 @@ Pubblicata con [PR #99](https://github.com/Baldborne94/baldmusic-player/pull/99)
 
 ## Consolidamento · fase 5 · 29 dicembre 2026
 
-Sviluppo locale sul client web a partire da b16d934. La fase 4 rimane distribuita. Nessuna modifica ad Android o al NAS.
+Pubblicata con [PR #100](https://github.com/Baldborne94/baldmusic-player/pull/100), commit `1652d48`. GitHub Actions riuscite sulla PR e su main. Android e NAS invariati.
 
 - Toccando la copertina nella barra si apre il lettore a schermo intero. Fino a 1180 px Testo e Coda aprono direttamente la vista scelta. Oltre questa larghezza resta disponibile il pannello laterale del PC.
 - Sulla copertina grande scorrere a sinistra per avanzare, a destra per il comando Precedente, verso il basso per chiudere. I gesti brevi o diagonali vengono ignorati. Istruzioni in Impostazioni.
 - Comandi del lettore più grandi, riproduzione diretta dalla coda, chiusura con Esc e annullamento del trascinamento della posizione se il tocco viene interrotto.
 - Build web riuscita. Superati 285 test unitari e 33 Playwright al primo tentativo. Chrome con server simulato, due nuove prove touch e sette dimensioni da 375 a 1280 px di larghezza. I test dei gesti simulano la riproduzione.
-- [ ] Pubblicare su GitHub e verificare Pages. Provare su tablet fisico in Safari e Chrome, con rotazione, schermo diviso, testo sincronizzato, coda e audio dal NAS. Tenere attivo Navidrome sul PC.
+- [x] Pages risponde HTTP 200. SHA-256 dei quattro asset uguali alla build locale. Entrambe le prove tablet superate sul sito pubblico con simulatore HTTPS. Chrome bloccava il simulatore HTTP per contenuto misto.
+- [ ] Provare su tablet fisico in Safari e Chrome, con rotazione, schermo diviso, testo sincronizzato, coda e audio dal NAS. Tenere attivo Navidrome sul PC.
 
 ## Come si usa BaldMusic oggi
 
@@ -195,7 +196,7 @@ l'app deve solo leggerli tutti, non inventare euristiche.
 - [x] **Web come il telefono**, dopo le raccolte: riordinare e ordinare le playlist, selezione di più brani, informazioni sul brano.
 - [x] **App web sul PC**: elenchi lunghi veloci anche con migliaia di brani; trascinare uno o più brani su una raccolta, una playlist o "Brani che ti piacciono" nella barra laterale.
 - [x] **Brani nel cestino anche sul PC**: l'app ricorda i file che ha mandato nel Cestino di Windows e prepara uno script che li rimette al loro posto; tornano nella loro raccolta al posto della copia tenuta.
-- [ ] **App web sul tablet**. Comandi touch, gesti e lettore a schermo intero implementati localmente nella fase 5 di consolidamento. Spuntare dopo il merge.
+- [x] **App web sul tablet**. Comandi touch, gesti e lettore a schermo intero pubblicati nella fase 5 di consolidamento.
 
 ## Fase 6 — Supporto NAS
 
