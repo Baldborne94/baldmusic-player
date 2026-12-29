@@ -240,3 +240,19 @@ Dall'app il resoconto di **Segnala un problema** dice quanto si è aspettato: ne
 | Sul PC non ci sono le raccolte | Manca *Report Real Path* nel lettore *baldmusic* di Navidrome: vedi [Raccolte dalle cartelle anche sul PC](#raccolte-dalle-cartelle-anche-sul-pc) |
 | L'app web non si collega ma quella Android sì | L'app web vuole l'indirizzo `https://…ts.net` (o `http://localhost:4533` sul PC stesso), non `http://192.168…` |
 | Chrome chiede di "accedere ad altre app e servizi su questo dispositivo" | È la richiesta per raggiungere Navidrome su `localhost`: rispondi *Consenti* |
+
+## Verificare la migrazione senza modificare Navidrome
+
+In Impostazioni web → Server → Diagnostica NAS, controllare scansione, playlist visibili e preferiti. HTTP 206 indica una risposta parziale sul brano campione. Confermare la ripresa anche a metà brano. Il test richiede un byte e annulla la lettura del corpo.
+
+Con Node 24, dalla radice del progetto, usare copie SQLite coerenti create con il backup online SQLite. Non copiare il solo file di un database attivo con WAL. Conservare le copie fuori dal repository.
+
+```powershell
+node server/verifica-nas.mjs PC.db - utente
+node server/verifica-nas.mjs PC.db NAS.db utente
+node --test server/verifica-nas.test.mjs
+```
+
+Il primo comando produce un inventario. Il secondo confronta lo stesso account, le playlist di proprietà per nome e sequenza, i preferiti dei brani, i conteggi e le date dell’ultimo ascolto come memorizzate. Include i brani marcati mancanti. Confronta ID MusicBrainz univoci, poi artista, titolo e durata arrotondata al secondo. Nomi duplicati e conflitti richiedono controllo manuale. I totali del catalogo sono globali.
+
+Codice 1 per errori di lettura o account, 2 per differenze lato sorgente o sorgente vuota. Le aggiunte sul NAS sono riportate separatamente. Un esito 0 non garantisce identità dei file, cronologia evento per evento o ripristinabilità. Verificare anche backup indipendente e ripristino isolato prima di dismettere il PC.
