@@ -85,6 +85,16 @@ Pubblicata con [PR #100](https://github.com/Baldborne94/baldmusic-player/pull/10
 - [x] Pages risponde HTTP 200. SHA-256 dei quattro asset uguali alla build locale. Entrambe le prove tablet superate sul sito pubblico con simulatore HTTPS. Chrome bloccava il simulatore HTTP per contenuto misto.
 - [ ] Provare su tablet fisico in Safari e Chrome, con rotazione, schermo diviso, testo sincronizzato, coda e audio dal NAS. Tenere attivo Navidrome sul PC.
 
+## Consolidamento · fase 6 · 29 dicembre 2026
+
+Implementazione locale su 9683a42. La versione distribuita rimane la fase 5 web con Android 0.1.194.
+
+- Diagnostica NAS nelle impostazioni web. Stato scansione, playlist, preferiti e verifica HTTP Range su un brano campione.
+- Confronto SQLite in sola lettura per account, inclusi brani mancanti, ambiguità, ordine e duplicati delle playlist, preferiti, conteggi e ultima data. Istruzioni in server/README.md.
+- Build web riuscita, 289 test unitari web, 33 Playwright e 5 test del confronto superati. Inventario PC verificato. Il servizio Windows è attivo ma la radice della libreria non risulta accessibile e il database segnala tutti i brani mancanti.
+- [ ] Preservare il database PC. Controllare radice e accessi senza forzare scansioni. Confrontare con una copia coerente del NAS, verificare gli scarti e provare un ripristino isolato.
+- [ ] Pubblicare e verificare la diagnostica con account autenticato e ripresa effettiva web ↔ Android. Tenere attivo il servizio PC.
+
 ## Come si usa BaldMusic oggi
 
 - **Il NAS ospita la libreria condivisa**. Android mantiene anche file locali e download offline.

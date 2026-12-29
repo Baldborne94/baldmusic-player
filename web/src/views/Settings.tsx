@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { inspectNas } from "../lib/nas";
+import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { syncCollections, updateLibrary, useLibrary } from "../lib/library";
 import { player, usePlayer } from "../lib/player";
@@ -14,6 +15,27 @@ const RG_MODES: [ReplayGainMode, string][] = [
   ["track", "Brano"],
   ["off", "Spento"],
 ];
+
+function NasCheck({ client }: { client: NonNullable<ReturnType<typeof useClient>> }) {
+  const [result, setResult] = useState<string[]>([]);
+  const [pending, setPending] = useState<AbortController | null>(null);
+  useEffect(() => () => pending?.abort(), [pending]);
+  async function check() {
+    const controller = new AbortController();
+    setPending(controller);
+    setResult([]);
+    try {
+      setResult(await inspectNas(client, controller.signal));
+    } catch {
+      if (!controller.signal.aborted) setResult(["Diagnostica incompleta. Verifica accesso, rete e permessi."]);
+    } finally { setPending(null); }
+  }
+  return <div>
+    <p>Controlla il catalogo e la ripresa chiedendo il primo byte di un brano casuale. Nessuna riproduzione o scansione avviata.</p>
+    <button className="btn" disabled={!!pending} onClick={check}>{pending ? "Controllo…" : "Diagnostica NAS"}</button>
+    <div role="status">{result.map(line => <p key={line}>{line}</p>)}</div>
+  </div>;
+}
 
 export function Settings() {
   const client = useClient();
@@ -82,6 +104,7 @@ export function Settings() {
           </button>
         </div>
         {status && <p className="muted">{status}</p>}
+        <NasCheck key={JSON.stringify([url,user])} client={client} />
       </div>
       <div className="panel">
         <h2>Tema</h2>
