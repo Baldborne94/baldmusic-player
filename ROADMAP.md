@@ -87,13 +87,15 @@ Pubblicata con [PR #100](https://github.com/Baldborne94/baldmusic-player/pull/10
 
 ## Consolidamento · fase 6 · 29 dicembre 2026
 
-Implementazione locale su 9683a42. La versione distribuita rimane la fase 5 web con Android 0.1.194.
+Pubblicata con [PR #101](https://github.com/Baldborne94/baldmusic-player/pull/101), commit 52a4059. GitHub Actions riuscite sulla PR e su main. Android invariato alla 0.1.194.
 
 - Diagnostica NAS nelle impostazioni web. Stato scansione, playlist, preferiti e verifica HTTP Range su un brano campione.
 - Confronto SQLite in sola lettura per account, inclusi brani mancanti, ambiguità, ordine e duplicati delle playlist, preferiti, conteggi e ultima data. Istruzioni in server/README.md.
 - Build web riuscita, 289 test unitari web, 33 Playwright e 5 test del confronto superati. Inventario PC verificato. Il servizio Windows è attivo ma la radice della libreria non risulta accessibile e il database segnala tutti i brani mancanti.
-- [ ] Preservare il database PC. Controllare radice e accessi senza forzare scansioni. Confrontare con una copia coerente del NAS, verificare gli scarti e provare un ripristino isolato.
-- [ ] Pubblicare e verificare la diagnostica con account autenticato e ripresa effettiva web ↔ Android. Tenere attivo il servizio PC.
+- [ ] Preservare il database PC. Controllare radice e accessi senza forzare scansioni. Riconciliare gli scarti e provare un ripristino isolato.
+- [x] Confronto in sola lettura per lo stesso account, con copia temporanea NAS di database e WAL, verifica dei byte e controllo integrità SQLite riusciti. Migrazione incompleta per disponibilità dei brani, playlist e ascolti. Conservare i preferiti e le aggiunte del NAS.
+- [x] Pages HTTP 200, SHA-256 dei quattro asset uguali alla build locale. Diagnostica collaudata su Pages con server simulato per HTTP 206, 200 e 403.
+- [ ] Verificare la diagnostica con account autenticato e ripresa effettiva web ↔ Android. Tenere attivo il servizio PC.
 
 ## Come si usa BaldMusic oggi
 
