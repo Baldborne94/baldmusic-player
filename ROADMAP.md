@@ -28,11 +28,13 @@ Verifiche locali su `main` a `71d706e`, distribuzione della fase 7 a `4ea2b81`. 
 
 ## Fase 7.1 · recupero dello stream web · 29 dicembre 2026
 
-Build locale riuscita. Superati 292 test unitari, 37 prove Chromium e 2 prove mirate Firefox. La versione pubblicata resta alla fase 7.
+PR [#103](https://github.com/Baldborne94/baldmusic-player/pull/103) unita a `main` (`64d9b4c`). Superati 292 test unitari, 37 prove Chromium e 2 prove mirate Firefox.
 
+- [x] [Distribuzione Pages riuscita](https://github.com/Baldborne94/baldmusic-player/actions/runs/52548994979). HTTP 200 e quattro asset identici per SHA-256 alla build provata sul NAS. Entrambe le regressioni Firefox superate anche su Pages usando dati simulati.
 - [x] Il player conserva la richiesta di riproduzione anche se Firefox fallisce prima di ricevere i metadati. Riprova dopo 1, 2,5 e 5 secondi. Pausa e cambio brano annullano l’attesa. Esauriti i tentativi, Riproduci ricarica la sorgente anche quando il browser non segnala la pausa.
 - [x] Test di regressione con Firefox isolato, NAS simulato e WAV silenzioso. Prima della modifica una sola richiesta. Dopo la modifica il tempo avanza sia al recupero automatico sia al riavvio manuale dopo quattro richieste fallite. Da `web` in PowerShell eseguire `$env:PW_FIREFOX='1'; npm run e2e -- recupero` con Firefox Playwright installato.
-- [ ] Pubblicare su Pages e verificare con il NAS reale interruzioni all’avvio e a metà brano, posizione, continuità della coda e conteggio degli ascolti.
+- [x] Firefox 155 isolato, build locale di rilascio, coda e MP3 reali dal NAS (HTTP 206). Interruzioni indotte nel solo ambiente di prova. Dopo un errore la seconda richiesta riparte a 49,719 s. Dopo quattro errori, Riproduci riesce alla quinta richiesta dalla stessa posizione.
+- [x] Interruzione durante la riproduzione tramite relay locale. Ripresa automatica da 51,282 s e avanzamento fino a 57,595 s. Coda NAS di 19 brani invariata per ordine e posizione salvata. Totale 1.709 ascolti. Il test esclude le scritture, quindi resta da verificare la registrazione di un ascolto completo durante una riconnessione.
 
 ## Consolidamento · fase 1 · 28 dicembre 2026
 
