@@ -19,6 +19,7 @@ export function Seek({ position, duration, compact = false }: { position: number
         style={{ "--pct": `${(Math.min(shown, max) / max) * 100}%` } as React.CSSProperties}
         aria-label="Posizione nel brano"
         onChange={(e) => setDrag(Number(e.target.value))}
+        onPointerCancel={() => setDrag(null)}
         onPointerUp={() => {
           if (drag !== null) player.seek(drag);
           setDrag(null);

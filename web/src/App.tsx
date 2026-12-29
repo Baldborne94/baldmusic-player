@@ -80,6 +80,7 @@ function useShortcuts(openFull: () => void, enabled: boolean) {
       const t = e.target as HTMLElement;
       if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = getPlayerState();
+      if (e.key === " " && t.closest("button")) return;
       if (e.key === " ") {
         e.preventDefault();
         player.toggle();
@@ -113,7 +114,15 @@ export function App() {
   const client = useClient();
   const route = useRoute();
   const { queue } = usePlayer();
-  const [full, setFull] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1180px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 1180px)");
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const [full, setFull] = useState<Panel>(null);
   const [panel, setPanelState] = useState<Panel>(() => {
     try {
       return (localStorage.getItem(PANEL_KEY) as Panel) || "now";
@@ -129,8 +138,8 @@ export function App() {
       // ignorato
     }
   };
-  const openFull = useCallback(() => setFull(true), []);
-  const closeFull = useCallback(() => setFull(false), []);
+  const openFull = useCallback(() => setFull("now"), []);
+  const closeFull = useCallback(() => setFull(null), []);
   useShortcuts(openFull, route.name !== "shop");
 
   useEffect(() => {
@@ -152,7 +161,7 @@ export function App() {
   if (!client) return <Login />;
 
   const at = (name: Route["name"]) => route.name === name || (name === "library" && ["library", "albums", "artists", "playlists", "collections"].includes(route.name));
-  const showPanel = !!song && panel !== null;
+  const showPanel = !!song && panel !== null && !compact;
 
   return (
     <div className={`app ${showPanel ? "app--panel" : ""}`}>
@@ -193,7 +202,7 @@ export function App() {
 
       {showPanel && <RightPanel panel={panel!} onClose={() => setPanel(null)} />}
 
-      <PlayerBar panel={panel} setPanel={setPanel} onExpand={openFull} />
+      <PlayerBar panel={compact ? null : panel} setPanel={compact ? setFull : setPanel} onExpand={openFull} />
 
       <nav className="tabs" aria-label="Sezioni">
         <a className={`tabs__link ${at("home") ? "is-active" : ""}`} href="#/"><Icon name="home" /><span>Home</span></a>
@@ -201,7 +210,7 @@ export function App() {
         <a className={`tabs__link ${at("library") ? "is-active" : ""}`} href={href({ name: "library" })}><Icon name="library" /><span>La tua libreria</span></a>
       </nav>
 
-      {full && <FullPlayer onClose={closeFull} />}
+      {full && <FullPlayer compact={compact} initial={full} onClose={closeFull} />}
     </div>
   );
 }
