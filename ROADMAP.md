@@ -125,12 +125,15 @@ Intervento sui dati, senza nuova release. Backup privato fuori dal repository. I
 
 ## Consolidamento · fase 7 · 29 dicembre 2026
 
-Rifiniture di accessibilità locali, non pubblicate. Restano distribuiti il web della fase 6 e Android 0.1.194.
+Pubblicata con [PR #102](https://github.com/Baldborne94/baldmusic-player/pull/102), commit `4ea2b81`. GitHub Actions web e Android riuscite sulla PR e dopo il merge su main.
+
+- [x] [GitHub Pages](https://baldborne94.github.io/baldmusic-player/) HTTP 200. I quattro asset coincidono per SHA-256 con la build locale. Entrambe le prove di accessibilità ripetute con successo in Chrome sul sito pubblico con dati simulati HTTPS.
+- [x] [Android 0.1.196](https://github.com/Baldborne94/baldmusic-player/releases/tag/apk-latest) verificato al rilascio. Manifesto e APK concordano su versione e dimensione (3.303.190 byte). Firma valida, stesso certificato della 0.1.194.
 
 - Android espone a TalkBack scheda selezionata, stati di ripetizione, casuale e caricamento, posizione e durata. La barra di avanzamento occupa 48 dp e la navigazione inferiore può crescere con il testo. Maggiore contrasto per i testi sincronizzati.
 - Web con focus visibile, ritorno al pulsante di apertura dopo Esc, righe sincronizzate utilizzabili da tastiera, annunci del brano e valori leggibili degli slider. Testi ridimensionabili e movimento ridotto nel lettore.
 - Build web e Android release riuscite con 620 test core, 289 unitari web e 35 Playwright superati. Due nuove prove Chrome a 768 × 900 con testo al 200% nei temi pop e scuro verificano anche il contrasto minimo 4,5:1 sulla riga inattiva campione. Il primo ciclo ha rilevato un problema di ritorno del focus, corretto e verificato.
-- [ ] Pubblicare e verificare sul telefono TalkBack, caratteri grandi, orientamento orizzontale e contrasto con copertine diverse. Provare un lettore di schermo desktop e la navigazione su tablet.
+- [ ] Verificare sul telefono TalkBack, caratteri grandi, orientamento orizzontale e contrasto con copertine diverse. Provare un lettore di schermo desktop e la navigazione su tablet.
 
 ## Come si usa BaldMusic oggi
 
@@ -264,7 +267,7 @@ Le spunte indicano funzionalità integrate nel codice. La verifica della migrazi
 - [x] **Prestazioni con librerie grandi** (provate con 20.000 brani): artisti da 5,6 s a 0,2 s la prima volta, elenchi riaperti subito, cuore di ogni riga senza scorrere i preferiti; il telefono rilegge la musica solo quando Android dice che i file sono cambiati, non ogni 30 secondi. Resta da sentirla sul telefono vero (`C-11`).
 - [x] **Testi anche senza rete**: in carica col Wi‑Fi l'app scarica in anticipo i testi dei brani più ascoltati, dei preferiti, delle raccolte e poi di tutto il telefono.
 - [x] **Note di versione e aggiornamenti dall'app**: ogni APK pubblica in `apk-latest` anche `version.json` con le novità (i titoli delle PR unite); l'app avvisa in Home, scarica e installa sopra con la conferma di Android, e dopo l'aggiornamento mostra cosa c'è di nuovo.
-- [ ] Accessibilità. Rifiniture locali descritte nel consolidamento 7. Restano merge e collaudo con tecnologie assistive reali.
+- [x] Rifiniture di accessibilità pubblicate. Verifiche su hardware ancora aperte nel consolidamento 7.
 - [x] **Segnala un problema**: l'app salva le chiusure improvvise e annota i brani che non partono; dalle Impostazioni (o dal riquadro in Home dopo una chiusura) si manda un resoconto senza password, per correggere quello che si trova provando l'app.
 
 ## Cosa non faremo
