@@ -29,7 +29,7 @@ export function LyricsView({ big = false }: { big?: boolean }) {
 
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>(`[data-i="${idx}"]`);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    el?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, [idx]);
 
   if (loading) return <div className="lyrics lyrics--empty">Cerco il testo…</div>;
@@ -38,8 +38,10 @@ export function LyricsView({ big = false }: { big?: boolean }) {
   return (
     <div className={`lyrics ${big ? "lyrics--big" : ""}`} ref={box}>
       {lyrics.synced.map((l, i) => (
-        <p key={i} data-i={i} className={i === idx ? "is-now" : i < idx ? "is-past" : ""} onClick={() => player.seek(l.time)}>
-          {l.text || "♪"}
+        <p key={i} data-i={i} className={i === idx ? "is-now" : i < idx ? "is-past" : ""}>
+          <button type="button" aria-current={i === idx ? "true" : undefined} onClick={() => player.seek(l.time)}>
+            {l.text || "♪"}
+          </button>
         </p>
       ))}
       <span className="lyrics__credit">Testi da LRCLIB</span>

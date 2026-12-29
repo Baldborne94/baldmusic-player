@@ -10,6 +10,8 @@ import { useCoverColor } from "./Ui";
 
 export type Panel = "now" | "lyrics" | "queue" | null;
 
+export const repeatLabels = { off: "disattivato", one: "un brano", all: "tutta la coda" };
+
 const SLEEPS: [number | null, string][] = [[15, "15 minuti"], [30, "30 minuti"], [45, "45 minuti"], [60, "1 ora"], [0, "Fine del brano"], [null, "Spento"]];
 
 /** La barra in basso, come in Spotify sul PC. */
@@ -61,7 +63,7 @@ export function PlayerBar({ panel, setPanel, onExpand }: { panel: Panel; setPane
           <button className="icon-btn" onClick={player.next} aria-label="Successivo">
             <Icon name="next" size={22} />
           </button>
-          <button className={`icon-btn wide-only ${s.queue.repeat !== "off" ? "is-on dot" : ""}`} onClick={player.cycleRepeat} aria-label={`Ripeti: ${s.queue.repeat}`}>
+          <button className={`icon-btn wide-only ${s.queue.repeat !== "off" ? "is-on dot" : ""}`} onClick={player.cycleRepeat} aria-label={`Ripeti: ${repeatLabels[s.queue.repeat]}`}>
             <Icon name={s.queue.repeat === "one" ? "repeatOne" : "repeat"} size={18} />
           </button>
         </div>
@@ -91,17 +93,17 @@ export function PlayerBar({ panel, setPanel, onExpand }: { panel: Panel; setPane
         <button className={`icon-btn ${panel === "queue" ? "is-on dot" : ""}`} onClick={() => toggle("queue")} title="Coda">
           <Icon name="queue" size={18} />
         </button>
-        <button className="icon-btn" onClick={() => player.setVolume(s.volume > 0 ? 0 : 1)} aria-label="Volume">
+        <button className="icon-btn" onClick={() => player.setVolume(s.volume > 0 ? 0 : 1)} aria-label={s.volume > 0 ? "Disattiva audio" : "Attiva audio"}>
           <Icon name={s.volume === 0 ? "mute" : "volume"} size={18} />
         </button>
-        <input className="volume" type="range" min={0} max={1} step={0.01} value={s.volume} onChange={(e) => player.setVolume(Number(e.target.value))} aria-label="Volume" style={{ "--pct": `${s.volume * 100}%` } as React.CSSProperties} />
+        <input className="volume" type="range" min={0} max={1} step={0.01} value={s.volume} onChange={(e) => player.setVolume(Number(e.target.value))} aria-label="Livello volume" aria-valuetext={Math.round(s.volume * 100) + "%"} style={{ "--pct": `${s.volume * 100}%` } as React.CSSProperties} />
         <button className="icon-btn" onClick={onExpand} title="Schermo intero">
           <Icon name="expand" size={18} />
         </button>
       </div>
 
       <div className="bar__mobile-controls">
-        <button className={`icon-btn ${isLiked ? "is-on" : ""}`} onClick={() => toggleLike(song)} aria-label="Mi piace">
+        <button className={`icon-btn ${isLiked ? "is-on" : ""}`} onClick={() => toggleLike(song)} aria-label={isLiked ? "Togli da Mi piace" : "Mi piace"}>
           <Icon name={isLiked ? "heart" : "heartOutline"} size={22} />
         </button>
         <button className="icon-btn" onClick={player.toggle} aria-label={s.playing ? "Pausa" : "Riproduci"}>
@@ -109,7 +111,7 @@ export function PlayerBar({ panel, setPanel, onExpand }: { panel: Panel; setPane
         </button>
       </div>
       <div className="bar__progress" style={{ width: `${s.duration ? (s.position / s.duration) * 100 : 0}%` }} />
-      {s.error && <div className="bar__error">{s.error}</div>}
+      {s.error && <div className="bar__error" role="alert">{s.error}</div>}
     </footer>
   );
 }

@@ -92,10 +92,45 @@ Pubblicata con [PR #101](https://github.com/Baldborne94/baldmusic-player/pull/10
 - Diagnostica NAS nelle impostazioni web. Stato scansione, playlist, preferiti e verifica HTTP Range su un brano campione.
 - Confronto SQLite in sola lettura per account, inclusi brani mancanti, ambiguità, ordine e duplicati delle playlist, preferiti, conteggi e ultima data. Istruzioni in server/README.md.
 - Build web riuscita, 289 test unitari web, 33 Playwright e 5 test del confronto superati. Inventario PC verificato. Il servizio Windows è attivo ma la radice della libreria non risulta accessibile e il database segnala tutti i brani mancanti.
-- [ ] Preservare il database PC. Controllare radice e accessi senza forzare scansioni. Riconciliare gli scarti e provare un ripristino isolato.
+- [ ] Controllare radice e accessi PC senza forzare scansioni. Per gli scarti e il ripristino vedere la fase 6.1.
 - [x] Confronto in sola lettura per lo stesso account, con copia temporanea NAS di database e WAL, verifica dei byte e controllo integrità SQLite riusciti. Migrazione incompleta per disponibilità dei brani, playlist e ascolti. Conservare i preferiti e le aggiunte del NAS.
 - [x] Pages HTTP 200, SHA-256 dei quattro asset uguali alla build locale. Diagnostica collaudata su Pages con server simulato per HTTP 206, 200 e 403.
 - [ ] Verificare la diagnostica con account autenticato e ripresa effettiva web ↔ Android. Tenere attivo il servizio PC.
+
+## Consolidamento · fase 6.1 · 29 dicembre 2026
+
+Intervento sui dati, senza nuova release. Backup privato fuori dal repository. Il servizio Windows resta attivo.
+
+- [x] Database SQLite autonomi PC e NAS prima del recupero, nuova copia NAS dopo. Verificati DB e WAL del NAS, integrità SQLite e riapertura di copie isolate. Esportate le playlist PC in ordine.
+- [x] Copia della cartella Musica, inclusi file nascosti. Confronto Robocopy senza differenze e impronte SHA-256 calcolate sulla copia. Tutti i brani attivi del NAS trovati per percorso e dimensione.
+- [x] Recupero via API autenticata dei soli ascolti univoci a conteggio zero con data originale e di una playlist completa in una lista separata. Controllo sul database successivo senza perdite di eventi, variazioni dei preferiti o modifiche alle playlist originali.
+- [ ] Verificare i casi non univoci nei rapporti privati, senza rieseguire il piano né sommare alla cieca gli ascolti. Conservare i brani marcati mancanti finché non sono chiariti.
+- [ ] Provare il ripristino completo del servizio in un ambiente separato e la riproduzione dai client prima di qualsiasi dismissione.
+
+## Consolidamento · fase 6.2 · 29 dicembre 2026
+
+- [x] Nuovo backup NAS prima della riconciliazione. DB e WAL ricontrollati byte per byte, copia SQLite autonoma con controllo di integrità riuscito.
+- [x] Avviata una seconda istanza portatile della versione NAS 0.65.0 con checksum verificato, indirizzo di loopback e cartella dati dedicata. Ripristinati database della fase 6.1 e copertine. Verificate le impronte della copia della musica e decodificati campioni MP3, FLAC e M4A. Il database del servizio Windows non è stato sostituito.
+- [x] Analizzate le corrispondenze residue per percorso, tag, durata e dimensione. Risolti duplicati con contenuti identici verificati via SHA-256. Escluse le sequenze già presenti o incomplete. Rapporti e piano privati fuori da Git.
+- [x] Prova autenticata su copia isolata con lettura di un flusso audio e inserimento di sette eventi storici. Date recenti preservate. Istanza temporanea chiusa, servizio PC attivo.
+- [x] Recuperati sul NAS sette eventi con data originale e due playlist separate da 30 e 7 brani. Verificati ordine, integrità SQLite e conservazione di eventi, voci delle playlist e preferiti precedenti.
+- [x] Analizzate le 44 playlist residue nella fase 6.3. Tenere attivo il servizio PC.
+
+## Consolidamento · fase 6.3 · 29 dicembre 2026
+
+- [x] Risolti dieci riferimenti tramite cartella, metadati, durata e dimensione. Esportate 44 sequenze M3U8 locali con i brani disponibili. Di queste 35 coincidono con sequenze NAS al netto delle assenze e tre sono già contenute in liste più lunghe nello stesso ordine.
+- [x] Aggiunte quattro playlist separate senza anteprime, per 215 voci in ordine. Due ulteriori sequenze distinte con brani completi cestinati restano solo nel backup. Nessun ripristino dal Cestino alla libreria.
+- [x] Backup SQLite prima e dopo, integrità verificata. Conservati eventi, preferiti, playlist e riferimenti originali.
+- [ ] Valutare nuove copie autorizzate dei brani desiderati. Non attribuire l’ascolto residuo a una versione diversa. Conservare il servizio PC.
+
+## Consolidamento · fase 7 · 29 dicembre 2026
+
+Rifiniture di accessibilità locali, non pubblicate. Restano distribuiti il web della fase 6 e Android 0.1.194.
+
+- Android espone a TalkBack scheda selezionata, stati di ripetizione, casuale e caricamento, posizione e durata. La barra di avanzamento occupa 48 dp e la navigazione inferiore può crescere con il testo. Maggiore contrasto per i testi sincronizzati.
+- Web con focus visibile, ritorno al pulsante di apertura dopo Esc, righe sincronizzate utilizzabili da tastiera, annunci del brano e valori leggibili degli slider. Testi ridimensionabili e movimento ridotto nel lettore.
+- Build web e Android release riuscite con 620 test core, 289 unitari web e 35 Playwright superati. Due nuove prove Chrome a 768 × 900 con testo al 200% nei temi pop e scuro verificano anche il contrasto minimo 4,5:1 sulla riga inattiva campione. Il primo ciclo ha rilevato un problema di ritorno del focus, corretto e verificato.
+- [ ] Pubblicare e verificare sul telefono TalkBack, caratteri grandi, orientamento orizzontale e contrasto con copertine diverse. Provare un lettore di schermo desktop e la navigazione su tablet.
 
 ## Come si usa BaldMusic oggi
 
@@ -229,7 +264,7 @@ Le spunte indicano funzionalità integrate nel codice. La verifica della migrazi
 - [x] **Prestazioni con librerie grandi** (provate con 20.000 brani): artisti da 5,6 s a 0,2 s la prima volta, elenchi riaperti subito, cuore di ogni riga senza scorrere i preferiti; il telefono rilegge la musica solo quando Android dice che i file sono cambiati, non ogni 30 secondi. Resta da sentirla sul telefono vero (`C-11`).
 - [x] **Testi anche senza rete**: in carica col Wi‑Fi l'app scarica in anticipo i testi dei brani più ascoltati, dei preferiti, delle raccolte e poi di tutto il telefono.
 - [x] **Note di versione e aggiornamenti dall'app**: ogni APK pubblica in `apk-latest` anche `version.json` con le novità (i titoli delle PR unite); l'app avvisa in Home, scarica e installa sopra con la conferma di Android, e dopo l'aggiornamento mostra cosa c'è di nuovo.
-- [ ] Accessibilità: TalkBack, contrasto, dimensione del testo.
+- [ ] Accessibilità. Rifiniture locali descritte nel consolidamento 7. Restano merge e collaudo con tecnologie assistive reali.
 - [x] **Segnala un problema**: l'app salva le chiusure improvvise e annota i brani che non partono; dalle Impostazioni (o dal riquadro in Home dopo una chiusura) si manda un resoconto senza password, per correggere quello che si trova provando l'app.
 
 ## Cosa non faremo

@@ -9,7 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +157,7 @@ fun NowPlayingScreen(
                 else Modifier.background(Brush.verticalGradient(0f to color, 0.65f to androidx.compose.ui.graphics.lerp(color, Background, 0.75f), 1f to Background)),
             )
             // Assorbe i tocchi: non devono arrivare alla schermata sotto.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             .pointerInput(Unit) {
                 // Trascinare in giù chiude il player.
                 detectVerticalDragGestures(
@@ -183,7 +187,7 @@ fun NowPlayingScreen(
                     Modifier.weight(1f).then(if (goToSource != null) Modifier.clickable(onClickLabel = "Apri la pagina", onClick = goToSource) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("IN RIPRODUZIONE DA", fontSize = 10.sp, letterSpacing = 1.sp, color = PlayerText.copy(alpha = 0.75f))
+                    Text("IN RIPRODUZIONE DA", fontSize = 12.sp, letterSpacing = 1.sp, color = PlayerText.copy(alpha = 0.75f))
                     Text(fromTitle, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box {
@@ -312,7 +316,7 @@ fun NowPlayingScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 // Una puntata: indietro di 15 s e avanti di 30 s al posto di casuale e ripeti.
                 if (episode) SkipButton(Icons.Rounded.Replay, "15", "Indietro di 15 secondi") { vm.skipBack() }
-                else IconButton(onClick = { vm.toggleShuffle() }) {
+                else IconButton(onClick = { vm.toggleShuffle() }, modifier = Modifier.semantics { stateDescription = if (vm.shuffle) "Attivo" else "Disattivato" }) {
                     Icon(Icons.Rounded.Shuffle, "Casuale", tint = if (vm.shuffle) Accent else PlayerText)
                 }
                 IconButton(onClick = { vm.previous() }, Modifier.size(60.dp)) { Icon(Icons.Rounded.SkipPrevious, "Precedente", Modifier.size(42.dp)) }
@@ -320,18 +324,28 @@ fun NowPlayingScreen(
                 val playColor = if (isPop) Accent else PlayerText
                 val playIcon = if (isPop) Color.White else PlayerOnText
                 Box(
-                    Modifier.size(72.dp).popCard(CircleShape, shadow = 4.dp, border = 3.dp).clip(CircleShape).background(playColor).clickable { vm.toggle() },
+                    Modifier.size(72.dp).popCard(CircleShape, shadow = 4.dp, border = 3.dp).clip(CircleShape).background(playColor)
+                        .semantics {
+                            contentDescription = if (vm.isPlaying) "Pausa" else "Riproduci"
+                            if (vm.buffering) stateDescription = "Caricamento"
+                        }.clickable(role = Role.Button) { vm.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
                         vm.buffering -> CircularProgressIndicator(Modifier.size(30.dp), color = playIcon, strokeWidth = 3.dp)
-                        vm.isPlaying -> Icon(Icons.Rounded.Pause, "Pausa", tint = playIcon, modifier = Modifier.size(40.dp))
-                        else -> Icon(Icons.Rounded.PlayArrow, "Riproduci", tint = playIcon, modifier = Modifier.size(40.dp))
+                        vm.isPlaying -> Icon(Icons.Rounded.Pause, null, tint = playIcon, modifier = Modifier.size(40.dp))
+                        else -> Icon(Icons.Rounded.PlayArrow, null, tint = playIcon, modifier = Modifier.size(40.dp))
                     }
                 }
                 IconButton(onClick = { vm.next() }, Modifier.size(60.dp)) { Icon(Icons.Rounded.SkipNext, "Successivo", Modifier.size(42.dp)) }
                 if (episode) SkipButton(Icons.Rounded.Forward30, null, "Avanti di 30 secondi") { vm.skipForward() }
-                else IconButton(onClick = { vm.cycleRepeat() }) {
+                else IconButton(onClick = { vm.cycleRepeat() }, modifier = Modifier.semantics {
+                    stateDescription = when (vm.repeat) {
+                        Player.REPEAT_MODE_ONE -> "Un brano"
+                        Player.REPEAT_MODE_ALL -> "Tutta la coda"
+                        else -> "Disattivato"
+                    }
+                }) {
                     Icon(
                         if (vm.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         "Ripeti",
@@ -421,6 +435,11 @@ private fun ProgressBar(vm: PlayerViewModel) {
     val duration = vm.duration.coerceAtLeast(1L).toFloat()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         val value = (dragging ?: vm.position.toFloat()).coerceIn(0f, duration)
+        val progress = Modifier.height(48.dp).semantics {
+            contentDescription = "Posizione nel brano"
+            stateDescription = if (vm.duration > 0) formatDuration(value.toLong()) + " di " + formatDuration(vm.duration)
+                else "Durata non disponibile"
+        }
         val onChange: (Float) -> Unit = { dragging = it }
         val onDone = {
             dragging?.let { vm.seekTo(it.toLong()) }
@@ -435,7 +454,8 @@ private fun ProgressBar(vm: PlayerViewModel) {
                 onValueChange = onChange,
                 onValueChangeFinished = onDone,
                 valueRange = 0f..duration,
-                modifier = Modifier.height(28.dp),
+                modifier = progress,
+                enabled = vm.duration > 0,
                 thumb = {
                     Box(Modifier.size(22.dp).clip(CircleShape).background(ink).border(3.dp, Color.White, CircleShape))
                 },
@@ -460,7 +480,8 @@ private fun ProgressBar(vm: PlayerViewModel) {
                     activeTrackColor = PlayerText,
                     inactiveTrackColor = PlayerText.copy(alpha = 0.25f),
                 ),
-                modifier = Modifier.height(28.dp),
+                modifier = progress,
+                enabled = vm.duration > 0,
             )
         }
         Row(Modifier.fillMaxWidth()) {
@@ -512,7 +533,7 @@ private fun LyricsPeek(vm: PlayerViewModel, lyrics: Lyrics, onOpen: () -> Unit) 
             overflow = TextOverflow.Ellipsis,
         )
         shown.next?.let {
-            Text(it, fontSize = 15.sp, color = PlayerText.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, fontSize = 15.sp, color = PlayerText.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -553,10 +574,11 @@ private fun LyricsView(vm: PlayerViewModel, lyrics: Lyrics?, loading: Boolean, c
                             fontWeight = FontWeight.ExtraBold,
                             color = when {
                                 i == current -> ink
-                                i < current -> ink.copy(alpha = 0.6f)
-                                else -> ink.copy(alpha = 0.35f)
+                                i < current -> ink.copy(alpha = 0.85f)
+                                else -> ink.copy(alpha = 0.78f)
                             },
-                            modifier = Modifier.fillMaxWidth().clickable { vm.seekTo(line.timeMs) },
+                            modifier = Modifier.fillMaxWidth().semantics { selected = i == current }
+                                .clickable(role = Role.Button, onClickLabel = "Vai a " + formatDuration(line.timeMs)) { vm.seekTo(line.timeMs) },
                         )
                     }
                 }

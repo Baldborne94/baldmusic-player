@@ -7,7 +7,7 @@
   --border: #2a2a2a;
   --text: #fff;
   --muted: #b3b3b3;
-  --dim: #7a7a7a;
+  --dim: #aaaab2;
   --accent: #ff7a59;
   --accent-2: #c026d3;
   --accent-grad: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -2893,7 +2893,7 @@ kbd {
   --border: #111114;
   --text: #111114;
   --muted: #57534e;
-  --dim: #78716c;
+  --dim: #514840;
   --accent: #e11d48;
   --accent-2: #e11d48;
   --accent-grad: #e11d48;
@@ -3435,4 +3435,44 @@ kbd {
   .qrow .icon-btn { width: 44px; height: 44px; }
   .trow__heart, .trow__more { visibility: visible; }
   .settings .btn, .settings .chip, .tabs a { min-height: 44px; }
+}
+
+/* Accessibilità del lettore */
+.app :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px #111;
+}
+.trow:focus-within .trow__heart,
+.trow:focus-within .trow__more { visibility: visible; }
+.lyrics p button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
+  font: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.app .lyrics p button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.app .lyrics p:not(.is-now) { color: #d3d3da; }
+[data-theme="dark"] .full__lyrics { background: rgba(0,0,0,.68); border-radius: 12px; }
+[data-theme="pop"] .app .lyrics p:not(.is-now) { color: #453b33; }
+.lyrics p.is-now button { text-decoration: underline; text-underline-offset: .15em; }
+.app .seek__time { font-size: .875rem; }
+.app .full__from { font-size: .75rem; }
+.app .full__from strong, .app .bar__artist { font-size: .875rem; }
+.app .bar__title, .app .qrow__title, .app .settings p { font-size: 1rem; }
+.app .settings .actions { flex-wrap: wrap; }
+.app .settings .btn, .app .settings .chip { font-size: .9375rem; height: auto; white-space: normal; }
+.app .settings code { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .app .full, .app .lyrics p { animation: none; transition: none; }
 }
