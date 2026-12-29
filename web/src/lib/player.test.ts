@@ -544,6 +544,51 @@ describe("usePlayerSelect", () => {
 });
 
 describe("ripresa dello stream", () => {
+  async function failedStart() {
+    vi.useFakeTimers();
+    const p = await open();
+    p.player.play(list("a", "b"));
+    const a = audioOf("a")!;
+    Object.defineProperty(a, "error", { value: { code: 4 } });
+    a.fire("error");
+    return { p, a };
+  }
+
+  it("una pausa durante il primo caricamento annulla il tentativo", async () => {
+    const { p, a } = await failedStart();
+    expect(p.getPlayerState().buffering).toBe(true);
+    p.player.toggle();
+    vi.advanceTimersByTime(10000);
+    expect(a.loads).toBe(0);
+    expect(p.getPlayerState().playing).toBe(false);
+  });
+
+  it("Riproduci ricarica dopo tre errori iniziali anche se paused è falso", async () => {
+    const { p, a } = await failedStart();
+    for (const delay of [1000, 2500, 5000]) {
+      vi.advanceTimersByTime(delay);
+      a.fire("error");
+    }
+    expect(a.loads).toBe(3);
+    expect(a.paused).toBe(false);
+    expect(p.getPlayerState().playing).toBe(false);
+    p.player.toggle();
+    expect(a.loads).toBe(4);
+    expect(streamedId(a)).toBe("a");
+  });
+
+  it("non ritenta un errore di decodifica", async () => {
+    vi.useFakeTimers();
+    const p = await open();
+    p.player.play(list("a"));
+    const a = audioOf("a")!;
+    Object.defineProperty(a, "error", { value: { code: 3 } });
+    a.fire("error");
+    vi.advanceTimersByTime(10000);
+    expect(a.loads).toBe(0);
+    expect(p.getPlayerState().error).toContain("Impossibile");
+  });
+
   async function disconnected() {
     vi.useFakeTimers();
     const p = await open();
