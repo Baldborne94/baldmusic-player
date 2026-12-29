@@ -6,6 +6,34 @@ riconosca gli artisti, metta i brani nell'ordine giusto e renda piacevole ascolt
 Si procede a piccoli passi: **una fase alla volta, una PR per voce**, ognuna con i suoi test e
 provata sul telefono prima di passare alla successiva. Le voci si spuntano qui quando la PR entra in `main`.
 
+## Collaudo finale · 29 dicembre 2026
+
+Verifiche locali su `main` a `71d706e`, distribuzione della fase 7 a `4ea2b81`. Questo riepilogo aggiorna le checklist storiche.
+
+- [x] Android. Build release riuscita, 620 test core superati senza esclusioni. APK GitHub 0.1.196 (196) di 3.303.190 byte coerente con il manifest di aggiornamento. Firma valida e impronta invariata. Versione 0.1.196 (196) confermata via ADB sul Galaxy A53.
+- [x] Android → NAS. Avvio da una raccolta, sessione Media3 in riproduzione, pausa a 6.447 ms con buffer a 74.501 ms. «Salva sul server» confermato dall’app e dal database NAS, coda prima vuota e poi salvata a 6.447 ms. Nessuna valutazione acustica.
+- [x] Web. Build riuscita, 289 test e 35 prove Chromium superati. Pages risponde 200, i quattro asset coincidono per SHA-256. Superate anche due prove pubbliche con tastiera, testo al 200% e movimento ridotto nei due temi, con API simulate.
+- [x] NAS. Cinque test del verificatore superati. Copia SQLite integra, nessuna riga persa rispetto a fine fase 6.3 per playlist, contenuti, annotazioni e ascolti. Confermati 85 playlist, 23 preferiti, 1.709 ascolti, 3.473 brani disponibili a catalogo e 95 segnalati mancanti. Confronto di 3.478 file con il backup senza differenze per percorso, dimensione e data, senza hash audio.
+- [x] **NAS autenticato**. Il 29/12/2026 via HTTPS Navidrome ha restituito 85 playlist e 3.473 brani, scansione inattiva, ultimo `lastScan` 18/12/2026 09:42:51 UTC. Su un MP3 originale entrambi gli intervalli 0–1023 e 65536–66559 hanno restituito HTTP 206 e 1.024 byte ciascuno in 93 e 12 ms. Tempi di trasferimento, non di primo audio. Coda vuota e invariata tra le due letture.
+- [x] **Test di sincronizzazione simulati**. Rieseguiti 42 test del player web e 13 del client Android, inclusi ordine, duplicati, posizione e coda assente. Sono sottoinsiemi delle suite precedenti.
+- [x] **Trasferimento manuale Android → NAS → web → NAS → Android**. Chrome isolato con build locale, richieste inoltrate da Playwright alle API reali dopo un timeout della connessione diretta. Stream HTTP 206, ripresa a 6.447 ms, pausa e salvataggio a 11.474 ms. Impronta della sequenza di 19 brani invariata sul NAS. Galaxy A53 con «Coda ricevuta» e stesso brano in riproduzione a 11.474 ms, pausa finale a 13.749 ms. La coda condivisa resta al punto salvato dal web.
+- [x] **Firefox su Pages ↔ Galaxy A53 tramite NAS, 29/12/2026**. Android salva a 13.749 ms. Dopo un primo errore di connessione, l’utente conferma in Firefox ripresa a 0:13–0:14 e audio regolare. Primo salvataggio web non riscontrato. Al secondo tentativo il NAS registra 49.719 ms, con impronta invariata dei 19 brani. Android mostra «Coda ricevuta», riparte a 49.719 ms e va in pausa a 53.241 ms.
+- [ ] Verificare la ripetibilità a freddo e il tempo al primo audio. Se ricapita l’errore, distinguere accesso al NAS da Firefox e conferma del salvataggio. Provare i casi limite della fase 4.
+- [x] **Galaxy A53 offline, 29/12/2026**. Wi-Fi e dati disattivati, nessuna rete predefinita. «Solo scaricati» conserva la coda senza download. Da una raccolta già caricata (7/7 scaricati) riprodotti due brani con cambio traccia. Ripristinate entrambe le connessioni.
+- [x] **Interruzione Android**. Il cambio al brano precaricato funziona senza rete. Salto oltre il buffer da 76 a 195 secondi, attesa a 195.174 ms, ripresa automatica dopo la riconnessione, pausa a 205.849 ms.
+- [x] **Firefox Playwright isolato**. Build locale con server simulato. Raccolta già caricata visibile offline, errore esplicito sulla coda e aggiornamento riuscito online. Superati anche 86 test web di libreria e player.
+- [x] Blocco a 0:00 dopo la prima richiesta interrotta riprodotto e corretto localmente nella fase 7.1.
+- [ ] **Dispositivi**. Completare avvio offline a freddo, modalità aereo e riavvio, pausa durante l’attesa, Bluetooth, Android Auto, ReplayGain e continuità MP3/AAC/FLAC. Provare TalkBack, lettore desktop e tablet fisico. Resta anche il confronto dell’ordinamento web con i casi di prova Kotlin.
+- [ ] **Migrazione**. Il ripristino isolato della fase 6.2 è riuscito. Restano riproduzione dai client sul ripristino e decisioni sui brani assenti della fase 6.3. Lasciare le quattro tracce nel Cestino. Mantenere Navidrome PC attivo e automatico, senza scansioni forzate.
+
+## Fase 7.1 · recupero dello stream web · 29 dicembre 2026
+
+Build locale riuscita. Superati 292 test unitari, 37 prove Chromium e 2 prove mirate Firefox. La versione pubblicata resta alla fase 7.
+
+- [x] Il player conserva la richiesta di riproduzione anche se Firefox fallisce prima di ricevere i metadati. Riprova dopo 1, 2,5 e 5 secondi. Pausa e cambio brano annullano l’attesa. Esauriti i tentativi, Riproduci ricarica la sorgente anche quando il browser non segnala la pausa.
+- [x] Test di regressione con Firefox isolato, NAS simulato e WAV silenzioso. Prima della modifica una sola richiesta. Dopo la modifica il tempo avanza sia al recupero automatico sia al riavvio manuale dopo quattro richieste fallite. Da `web` in PowerShell eseguire `$env:PW_FIREFOX='1'; npm run e2e -- recupero` con Firefox Playwright installato.
+- [ ] Pubblicare su Pages e verificare con il NAS reale interruzioni all’avvio e a metà brano, posizione, continuità della coda e conteggio degli ascolti.
+
 ## Consolidamento · fase 1 · 28 dicembre 2026
 
 Revisione `b9d29e9`. Il rapporto tecnico locale distingue prove locali, pubblicazione e controlli sui dispositivi. Le fasi numerate più sotto descrivono lo sviluppo originario.
@@ -70,9 +98,9 @@ Pubblicata con [PR #99](https://github.com/Baldborne94/baldmusic-player/pull/99)
 
 ### Collaudo da completare
 
-- [ ] Verificare su Navidrome NAS con un account di prova il supporto HTTP Range e la ripresa web ↔ Android. Scambiare la coda in entrambe le direzioni, controllare duplicati, un solo brano, posizione, cambio account, coda assente e rete interrotta.
+- [ ] Completare le prove reali con duplicati intenzionali, un solo brano, cambio account, coda assente e rete interrotta. HTTP Range e ripresa bidirezionale verificati nel collaudo finale.
 - [ ] Provare Android in modalità aereo con download misti, memoria esterna e riavvio. Verificare su Firefox il riepilogo offline e il successivo aggiornamento online.
-- [ ] Tenere attivo Navidrome sul PC. Restano aperti il confronto dei dati migrati e la prova di ripristino.
+- [x] Navidrome PC mantenuto attivo. Confronto e ripristino documentati nelle fasi 6.1–6.3, con residui nel collaudo finale.
 
 ## Consolidamento · fase 5 · 29 dicembre 2026
 
@@ -95,7 +123,7 @@ Pubblicata con [PR #101](https://github.com/Baldborne94/baldmusic-player/pull/10
 - [ ] Controllare radice e accessi PC senza forzare scansioni. Per gli scarti e il ripristino vedere la fase 6.1.
 - [x] Confronto in sola lettura per lo stesso account, con copia temporanea NAS di database e WAL, verifica dei byte e controllo integrità SQLite riusciti. Migrazione incompleta per disponibilità dei brani, playlist e ascolti. Conservare i preferiti e le aggiunte del NAS.
 - [x] Pages HTTP 200, SHA-256 dei quattro asset uguali alla build locale. Diagnostica collaudata su Pages con server simulato per HTTP 206, 200 e 403.
-- [ ] Verificare la diagnostica con account autenticato e ripresa effettiva web ↔ Android. Tenere attivo il servizio PC.
+- [ ] Verificare anche il pulsante Diagnostica NAS nei client. API autenticate e ripresa bidirezionale provate nel collaudo finale. Tenere attivo il servizio PC.
 
 ## Consolidamento · fase 6.1 · 29 dicembre 2026
 

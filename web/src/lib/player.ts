@@ -166,9 +166,12 @@ const PRELOAD_SECONDS = 30;
 // Riprendi lo stesso stream senza ricreare la coda o contare di nuovo l'ascolto.
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retries = 0;
+// Al primo caricamento Firefox può rifiutare play() prima dell'evento play.
+let wantsPlayback = false;
 const retryDelays = [1000, 2500, 5000];
 
 function cancelRetry() {
+  wantsPlayback = false;
   if (retryTimer !== null) clearTimeout(retryTimer);
   retryTimer = null;
   retries = 0;
@@ -177,10 +180,10 @@ onSessionChange(cancelRetry);
 
 function recoverNetwork(a: HTMLAudioElement): boolean {
   if (retryTimer !== null) return true;
-  if (!state.playing || retries >= retryDelays.length) return false;
+  if (!wantsPlayback || retries >= retryDelays.length) return false;
   const uid = loadedUid;
   const position = finite(a.currentTime) || state.position;
-  set({ buffering: true, error: null });
+  set({ playing: true, buffering: true, error: null });
   retryTimer = setTimeout(() => {
     retryTimer = null;
     if (a !== audio || loadedUid !== uid || !a.src) return;
@@ -192,10 +195,12 @@ function recoverNetwork(a: HTMLAudioElement): boolean {
 }
 
 function playCurrent(a: HTMLAudioElement) {
+  wantsPlayback = true;
   const uid = loadedUid;
   a.play().catch((e: unknown) => {
     if (a !== audio || loadedUid !== uid || retryTimer !== null) return;
     if (e instanceof DOMException && e.name === "AbortError") return;
+    if (e instanceof DOMException && e.name === "NotAllowedError") wantsPlayback = false;
     endCrossfade();
     set({ playing: false, buffering: false, error: e instanceof DOMException && e.name === "NotAllowedError" ? null : "Riproduzione non riuscita" });
   });
@@ -221,7 +226,10 @@ function makeAudio(): HTMLAudioElement {
   on("error", () => {
     if (!a.src) return;
     endCrossfade();
-    if (a.error?.code === 2 && recoverNetwork(a)) return;
+    // Anche una connessione interrotta prima dei metadati può risultare
+    // MEDIA_ERR_SRC_NOT_SUPPORTED. Non ritentare gli errori di decodifica.
+    const network = a.error?.code === 2 || (a.error?.code === 4 && a.readyState === 0);
+    if (network && recoverNetwork(a)) return;
     cancelRetry();
     set({ playing: false, buffering: false, error: a.error?.code === 2
       ? "Connessione interrotta. Verifica la rete e premi Riproduci per riprovare."
@@ -531,7 +539,7 @@ export const player = {
   },
   toggle(): void {
     if (retryTimer !== null) player.pause();
-    else if (el().paused) player.resume();
+    else if (el().paused || el().error) player.resume();
     else player.pause();
   },
   resume(): void {

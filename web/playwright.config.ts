@@ -5,6 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 // `npx playwright install --with-deps chromium`; dove Chromium c'è già in un'altra
 // versione, PW_CHROMIUM dice dove sta (es. /opt/pw-browsers/chromium).
 const executablePath = process.env.PW_CHROMIUM || undefined;
+const firefox = process.env.PW_FIREFOX === "1";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -18,9 +19,11 @@ export default defineConfig({
     trace: "retain-on-failure",
     acceptDownloads: true,
     // Il Negozio disegna in 3D: senza scheda video Chromium usa SwiftShader.
-    launchOptions: { executablePath, args: ["--enable-unsafe-swiftshader"] },
+    launchOptions: firefox ? {} : { executablePath, args: ["--enable-unsafe-swiftshader"] },
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } }],
+  projects: firefox
+    ? [{ name: "firefox", use: devices["Desktop Firefox"] }]
+    : [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } }],
   webServer: {
     command: "npx vite build && npx vite preview --port 4173 --strictPort",
     url: "http://localhost:4173/",
