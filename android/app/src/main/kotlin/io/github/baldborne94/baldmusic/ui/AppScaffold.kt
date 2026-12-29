@@ -9,6 +9,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -420,11 +423,11 @@ private fun NavRail(tab: Tab, onSelect: (Tab) -> Unit) {
 @Composable
 private fun RailItem(label: String, selectedIcon: ImageVector, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.Tab, onClick = onClick).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(if (selected) selectedIcon else icon, null, tint = if (selected) TextColor else TextMuted, modifier = Modifier.size(28.dp))
-        Text(label, fontSize = 12.sp, color = if (selected) TextColor else TextMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Text(label, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (selected) TextColor else TextMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -439,7 +442,7 @@ private fun BottomBar(tab: Tab, onSelect: (Tab) -> Unit) {
                 else Modifier.background(Brush.verticalGradient(listOf(Background.copy(alpha = 0.92f), Color.Black))),
             )
             .navigationBarsPadding()
-            .height(64.dp),
+            .heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NavItem("Home", Icons.Rounded.Home, Icons.Outlined.Home, tab == Tab.HOME) { onSelect(Tab.HOME) }
@@ -451,11 +454,11 @@ private fun BottomBar(tab: Tab, onSelect: (Tab) -> Unit) {
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.NavItem(label: String, selectedIcon: ImageVector, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.weight(1f).selectable(selected = selected, role = Role.Tab, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(if (selected) selectedIcon else icon, null, tint = if (selected) TextColor else TextMuted, modifier = Modifier.size(26.dp))
-        Text(label, fontSize = 11.sp, color = if (selected) TextColor else TextMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Text(label, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (selected) TextColor else TextMuted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
     }
 }
 

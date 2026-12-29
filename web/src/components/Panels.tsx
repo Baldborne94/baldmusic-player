@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatDuration } from "../lib/format";
 import { toggleLike, useLibrary } from "../lib/library";
 import { player, usePlayer } from "../lib/player";
@@ -7,7 +7,7 @@ import { href } from "../lib/router";
 import { Cover } from "./Cover";
 import { Icon } from "./Icon";
 import { LyricsView } from "./Lyrics";
-import type { Panel } from "./PlayerBar";
+import { repeatLabels, type Panel } from "./PlayerBar";
 import { Seek } from "./Seek";
 import { useCoverColor } from "./Ui";
 
@@ -120,10 +120,14 @@ export function FullPlayer({ compact, initial, onClose }: { compact: boolean; in
   const { liked } = useLibrary();
   const song = current(s.queue);
   const color = useCoverColor(song?.coverArt, song?.album ?? "");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = dialog.current;
+    const opener = document.activeElement;
     el?.showModal();
-    return () => el?.close();
+    return () => {
+      el?.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
   useEffect(() => {
     if (!song) onClose();
@@ -168,7 +172,7 @@ export function FullPlayer({ compact, initial, onClose }: { compact: boolean; in
       </div>
       <div className="full__meta">
         <div>
-          <h2>{song.title}</h2>
+          <h2 aria-live="polite" aria-atomic="true">{song.title}</h2>
           <p>{song.artist}</p>
         </div>
         <button className={`icon-btn ${isLiked ? "is-on" : ""}`} aria-label={isLiked ? "Togli da Mi piace" : "Mi piace"} onClick={() => toggleLike(song)}><Icon name={isLiked ? "heart" : "heartOutline"} size={28} /></button>
@@ -179,7 +183,7 @@ export function FullPlayer({ compact, initial, onClose }: { compact: boolean; in
         <button className="icon-btn icon-btn--lg" aria-label="Precedente" onClick={player.prev}><Icon name="prev" size={36} /></button>
         <button className="play-btn play-btn--lg" aria-label={s.playing ? "Pausa" : "Riproduci"} onClick={player.toggle}>{s.buffering ? <span className="spinner" /> : <Icon name={s.playing ? "pause" : "play"} size={34} />}</button>
         <button className="icon-btn icon-btn--lg" aria-label="Successivo" onClick={player.next}><Icon name="next" size={36} /></button>
-        <button className={`icon-btn ${s.queue.repeat !== "off" ? "is-on" : ""}`} aria-label={"Ripeti: " + s.queue.repeat} onClick={player.cycleRepeat}><Icon name={s.queue.repeat === "one" ? "repeatOne" : "repeat"} /></button>
+        <button className={`icon-btn ${s.queue.repeat !== "off" ? "is-on" : ""}`} aria-label={"Ripeti: " + repeatLabels[s.queue.repeat]} onClick={player.cycleRepeat}><Icon name={s.queue.repeat === "one" ? "repeatOne" : "repeat"} /></button>
       </div>
     </dialog>
   );

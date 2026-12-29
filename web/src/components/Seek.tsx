@@ -18,6 +18,8 @@ export function Seek({ position, duration, compact = false }: { position: number
         value={Math.min(shown, max)}
         style={{ "--pct": `${(Math.min(shown, max) / max) * 100}%` } as React.CSSProperties}
         aria-label="Posizione nel brano"
+        aria-valuetext={duration > 0 ? formatDuration(shown) + " di " + formatDuration(duration) : "Durata non disponibile"}
+        disabled={duration <= 0}
         onChange={(e) => setDrag(Number(e.target.value))}
         onPointerCancel={() => setDrag(null)}
         onPointerUp={() => {
