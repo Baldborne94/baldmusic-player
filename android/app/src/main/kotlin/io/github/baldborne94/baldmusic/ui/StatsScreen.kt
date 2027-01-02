@@ -42,6 +42,9 @@ import androidx.media3.common.MediaMetadata
 import io.github.baldborne94.baldmusic.artwork.ArtworkProvider
 import io.github.baldborne94.baldmusic.core.library.ListeningStats
 import io.github.baldborne94.baldmusic.core.library.Ranked
+import io.github.baldborne94.baldmusic.core.library.DiscoveryStyle
+import io.github.baldborne94.baldmusic.core.library.discover
+import kotlinx.serialization.json.Json
 import java.text.DateFormat
 import java.util.Date
 
@@ -61,6 +64,13 @@ fun StatsScreen(vm: PlayerViewModel) {
     val lib by vm.library.collectAsStateWithLifecycle()
     val stats = remember(lib.plays, lib.otherPlays) { ListeningStats.from(lib) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val ui = LocalUi.current
+    val styles = remember(context) {
+        val raw = context.assets.open("styles.json").bufferedReader().use { it.readText() }
+        Json.decodeFromString<List<DiscoveryStyle>>(raw)
+    }
+    val suggestions = remember(lib.plays, lib.otherPlays, styles) { discover(lib.allPlays.values, styles) }
+    val offset = remember(suggestions) { androidx.compose.runtime.mutableIntStateOf(0) }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF1D3B6B), 0.35f to Background)),
@@ -91,6 +101,27 @@ fun StatsScreen(vm: PlayerViewModel) {
                 StatTile("${stats.totalPlays}", "ascolti", Modifier.weight(1f))
                 StatTile("${stats.tracks}", "brani diversi", Modifier.weight(1f))
                 StatTile("${stats.artists}", "artisti", Modifier.weight(1f))
+            }
+        }
+        item {
+            SectionHeader("Da scoprire", if (suggestions.size > 3) "Altri consigli" else null) {
+                val next = offset.intValue + 3
+                offset.intValue = if (next >= suggestions.size) 0 else next
+            }
+        }
+        if (suggestions.isEmpty()) item { Message("Ancora nessuna affinità trovata tra i tuoi ascolti.") }
+        items(suggestions.drop(offset.intValue).take(3)) { pick ->
+            Column(
+                Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(16.dp),
+            ) {
+                Text(pick.genre, color = Accent)
+                Text(pick.artist, style = MaterialTheme.typography.titleLarge)
+                Text("Inizia da «${pick.track}»")
+                Text("Perché ascolti «${pick.source.title}» di ${pick.source.artist}", color = TextMuted)
+                androidx.compose.material3.TextButton(onClick = { ui.push(Screen.Find(pick.artist)) }) {
+                    Text("Cerca nella libreria →", color = Accent)
+                }
             }
         }
         if (stats.topArtists.isNotEmpty()) {

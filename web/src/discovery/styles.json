@@ -1,0 +1,19 @@
+[
+  {"genre":"Alternative metal","seeds":["Linkin Park","Papa Roach","Three Days Grace","Breaking Benjamin","Drowning Pool","Disturbed","Bad Omens"],"picks":[["Thousand Foot Krutch","Courtesy Call"],["Red","Breathe Into Me"],["Starset","My Demons"]]},
+  {"genre":"Nu metal","seeds":["Korn","Slipknot","Limp Bizkit","System of a Down","Linkin Park","Deftones","Mudvayne"],"picks":[["Tallah","Overconfidence"],["Nonpoint","Bullet With a Name"],["Ill Niño","How Can I Live"]]},
+  {"genre":"Industrial metal","seeds":["Rammstein","Rob Zombie","Nine Inch Nails","Marilyn Manson","Ministry","Static-X"],"picks":[["Eisbrecher","Verrückt"],["Oomph!","Augen auf!"],["Fear Factory","Replica"]]},
+  {"genre":"Metalcore","seeds":["Killswitch Engage","Bring Me the Horizon","Bad Omens","Motionless in White","thrown","Architects","Bullet for My Valentine","Slipknot"],"picks":[["Currents","Remember Me"],["Polaris","Masochist"],["Imminence","Heaven Shall Burn"]]},
+  {"genre":"Groove metal","seeds":["Pantera","Lamb of God","Sepultura","Machine Head","Gojira"],"picks":[["Prong","Snap Your Fingers, Snap Your Neck"],["Chimaira","Power Trip"],["DevilDriver","Clouds Over California"]]},
+  {"genre":"Metal sinfonico","seeds":["Nightwish","Evanescence","Within Temptation","Epica","Kamelot"],"picks":[["Delain","April Rain"],["Xandria","Nightfall"],["Blackbriar","Arms of the Ocean"]]},
+  {"genre":"Metal progressivo","seeds":["Sleep Token","Deftones","Tool","Dream Theater","Opeth","Spiritbox"],"picks":[["VOLA","Straight Lines"],["TesseracT","Of Mind – Nocturne"],["Leprous","The Price"]]},
+  {"genre":"Pop punk","seeds":["Avril Lavigne","Sum 41","Green Day","Blink-182","Paramore","The Offspring","Simple Plan"],"picks":[["Tonight Alive","The Edge"],["Stand Atlantic","Lavender Bones"],["Neck Deep","December"]]},
+  {"genre":"Post-grunge","seeds":["Nickelback","Creed","Seether","Shinedown","3 Doors Down","Staind"],"picks":[["Alter Bridge","Blackbird"],["Theory of a Deadman","Santa Monica"],["10 Years","Wasteland"]]},
+  {"genre":"Thrash metal","seeds":["Metallica","Slayer","Megadeth","Anthrax","Testament"],"picks":[["Havok","Prepare for Attack"],["Warbringer","Remnants"],["Overkill","Elimination"]]},
+  {"genre":"Hard rock","seeds":["Bon Jovi","AC/DC","Guns N' Roses","Queen","Aerosmith","Scorpions"],"picks":[["The Warning","Choke"],["Rival Sons","Keep On Swinging"],["The Struts","Could Have Been Me"]]},
+  {"genre":"Dark ambient","seeds":["Dream Clinic","Adeptus Sanctum","Guillaume David","Dronny Darko","Atrium Carceri","Lustmord"],"picks":[["Akira Yamaoka","Never Forgive Me, Never Forget Me"],["Ben Frost","Venter"],["Trent Reznor & Atticus Ross","Hand Covers Bruise"]]},
+  {"genre":"Neoclassica","seeds":["Sebastian Plano","Christopher Larkin","Ludovico Einaudi","Max Richter","Ólafur Arnalds","Joe Hisaishi"],"picks":[["Hania Rani","Glass"],["Nils Frahm","Says"],["Dustin O’Halloran","We Move Lightly"]]},
+  {"genre":"Musica cinematografica","seeds":["Howard Shore","Hans Zimmer","John Williams","Two Steps from Hell","Ramin Djawadi","Jeremy Soule"],"picks":[["Austin Wintory","Apotheosis"],["Bear McCreary","God of War"],["Max Richter","On the Nature of Daylight"]]},
+  {"genre":"Synth pop","seeds":["Katy Perry","Lady Gaga","Taylor Swift","Dua Lipa","The Weeknd","Depeche Mode"],"picks":[["CHVRCHES","The Mother We Share"],["M83","Midnight City"],["The Midnight","Los Angeles"]]},
+  {"genre":"Hip hop","seeds":["Eminem","Dr. Dre","50 Cent","Tupac","2Pac","Jay-Z","Kendrick Lamar"],"picks":[["Denzel Curry","Walkin"],["JID","Surround Sound"],["Little Simz","Introvert"]]},
+  {"genre":"Rock italiano","seeds":["Vasco Rossi","Ligabue","Måneskin","Negramaro","Negrita","Litfiba"],"picks":[["Afterhours","Quello che non c’è"],["Verdena","Valvonauta"],["Fast Animals and Slow Kids","Come reagire al presente"]]}
+]

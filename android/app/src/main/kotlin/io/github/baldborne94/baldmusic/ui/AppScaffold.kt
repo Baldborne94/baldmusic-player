@@ -90,6 +90,7 @@ sealed interface Screen {
     data class Detail(val mediaId: String, val title: String) : Screen
     data object Settings : Screen
     data object Stats : Screen
+    data class Find(val artist: String) : Screen
     data object Cleanup : Screen
     data object Trash : Screen
     data object Health : Screen
@@ -364,6 +365,7 @@ private fun ScreenContent(vm: PlayerViewModel, tab: Tab, screen: Screen) {
         is Screen.Detail -> DetailScreen(vm, screen.mediaId, screen.title)
         Screen.Settings -> SettingsPage(vm)
         Screen.Stats -> StatsScreen(vm)
+        is Screen.Find -> SearchScreen(vm, screen.artist)
         Screen.Cleanup -> CleanupScreen(vm)
         Screen.Trash -> TrashScreen(vm)
         Screen.Health -> HealthScreen(vm)

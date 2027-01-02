@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Discovery } from "../components/Discovery";
 import { Cover } from "../components/Cover";
 import { Icon } from "../components/Icon";
 import { ErrorState, Loading } from "../components/States";
@@ -445,6 +446,7 @@ export function Stats() {
         <span className="stats-hero__big">{data.minutes.toLocaleString("it-IT")} minuti</span>
         <span className="muted">{data.plays.toLocaleString("it-IT")} ascolti registrati da Navidrome</span>
       </div>
+      <Discovery />
       {data.artists[0] && (
         <a className="stats-top" href={data.artists[0].id ? href({ name: "artist", id: data.artists[0].id }) : "#/"}>
           <Cover id={data.artists[0].id ? `ar-${data.artists[0].id}` : undefined} size={300} round className="stats-top__art" />
