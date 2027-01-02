@@ -6,6 +6,13 @@ riconosca gli artisti, metta i brani nell'ordine giusto e renda piacevole ascolt
 Si procede a piccoli passi: **una fase alla volta, una PR per voce**, ognuna con i suoi test e
 provata sul telefono prima di passare alla successiva. Le voci si spuntano qui quando la PR entra in `main`.
 
+## Da scoprire · 2 gennaio 2027
+
+- [x] [PR #104](https://github.com/Baldborne94/baldmusic-player/pull/104) integrata in `a666889`. Nelle statistiche, suggerimenti da ascolti e brani più frequenti, con motivo, genere, titolo di partenza e ricerca. Catalogo condiviso di 17 generi. Il web considera anche il tag del genere e permette di aggiornare i conteggi dal server.
+- [x] [Web](https://github.com/Baldborne94/baldmusic-player/actions/runs/53289982229) pubblicato su Pages. Sulla PR superati 295 test unitari e 39 prove Chromium. Quattro asset pubblici identici alla build locale. Ripetute con successo su Pages due prove Chromium con Navidrome simulato via HTTPS, per paginazione, aggiornamento, ricerca e cronologia vuota a 390 px.
+- [x] [Android](https://github.com/Baldborne94/baldmusic-player/actions/runs/53289982199). Test core superati, inclusi ordinamento, esclusione e lettura del catalogo. APK 0.1.198 (198) pubblicato e firma verificata dalla CI. Download di 3.321.674 byte coerente con version.json, archivio integro, certificato corrispondente e catalogo incluso.
+- [ ] Galaxy. Installare l’aggiornamento, aprire Statistiche → Da scoprire, controllare motivazione e altri consigli, aprire la ricerca e tornare alle statistiche. Dispositivo non disponibile durante il collaudo.
+
 ## Collaudo finale · 29 dicembre 2026
 
 Verifiche locali su `main` a `71d706e`, distribuzione della fase 7 a `4ea2b81`. Questo riepilogo aggiorna le checklist storiche.
