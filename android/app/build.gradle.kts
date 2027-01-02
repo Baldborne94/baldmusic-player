@@ -16,6 +16,7 @@ val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 val fixedKeystore = System.getenv("BALDMUSIC_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
 
 android {
+    sourceSets.getByName("main").assets.srcDir("../../web/src/discovery")
     namespace = "io.github.baldborne94.baldmusic"
     compileSdk = 36
 

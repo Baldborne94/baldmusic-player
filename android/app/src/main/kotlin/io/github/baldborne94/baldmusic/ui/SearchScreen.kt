@@ -59,10 +59,10 @@ import kotlinx.coroutines.delay
 private data class BrowseTile(val title: String, val id: String)
 
 @Composable
-fun SearchScreen(vm: PlayerViewModel) {
+fun SearchScreen(vm: PlayerViewModel, initialQuery: String = "") {
     val ui = LocalUi.current
     val lib by vm.library.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<MediaItem>?>(null) }
     var searching by remember { mutableStateOf(false) }
     LaunchedEffect(query, vm.browser) {
@@ -105,7 +105,7 @@ fun SearchScreen(vm: PlayerViewModel) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Text(
+            if (initialQuery.isNotEmpty()) PageHeader("Cerca") else Text(
                 "Cerca",
                 Modifier.statusBarsPadding().padding(start = 16.dp, top = 16.dp, bottom = 12.dp),
                 style = MaterialTheme.typography.headlineMedium,
